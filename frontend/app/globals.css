@@ -1,26 +1,134 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --color-teal: #155e75;
+  --color-teal-dark: #0e4a5e;
+  --color-sidebar: #0d3c4d;
+  --color-bg-main: #1b5e78;
+  --color-grid-line: rgba(143, 211, 240, 0.16);
+  --color-sidebar-grid: rgba(143, 211, 240, 0.08);
+  --color-purple: #a855f7;
+  --color-purple-soft: #c084fc;
+  --color-magenta: #d946ef;
+  --color-magenta-dark: #9d17af;
+  --color-blue: #60a5fa;
+  --color-green: #34d399;
+  --color-green-dark: #059669;
+  --color-orange: #ff9a3d;
+  --color-pink: #ff6ec7;
+  --color-yellow: #ffd25a;
+  --color-white: #ffffff;
+  --color-ink: #1e1b3a;
+  --color-muted: #5a5678;
+  --color-danger: #e11d48;
+  --color-border-subtle: rgba(168, 85, 247, 0.22);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-fredoka), sans-serif;
+  --font-mono: var(--font-space-mono), monospace;
+  --color-teal: var(--color-teal);
+  --color-teal-dark: var(--color-teal-dark);
+  --color-purple: var(--color-purple);
+  --color-magenta: var(--color-magenta);
+  --color-blue: var(--color-blue);
+  --color-green: var(--color-green);
+  --color-orange: var(--color-orange);
+  --color-pink: var(--color-pink);
+  --color-yellow: var(--color-yellow);
+  --color-ink: var(--color-ink);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html,
+  body {
+    overflow-x: hidden;
+  }
+
+  button,
+  select,
+  a {
+    cursor: pointer;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  select:focus-visible {
+    outline: 3px solid var(--color-yellow);
+    outline-offset: 3px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.bg-admin-grid {
+  background-color: var(--color-bg-main);
+  background-image:
+    linear-gradient(var(--color-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-grid-line) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.bg-sidebar-grid {
+  background-color: var(--color-sidebar);
+  background-image:
+    linear-gradient(var(--color-sidebar-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--color-sidebar-grid) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.admin-card {
+  background: var(--color-white);
+  border-radius: 20px;
+  border: 3px solid var(--color-magenta);
+  box-shadow: 0 6px 0 var(--color-magenta-dark);
+}
+
+.admin-card-dashed {
+  border: 1.5px dashed var(--color-purple-soft);
+  border-radius: 14px;
+}
+
+.admin-pill-title {
+  display: inline-block;
+  border-radius: 9999px;
+  border: 2px solid var(--color-white);
+  box-shadow: 3px 4px 0 rgba(14, 74, 94, 0.4);
+  font-family: var(--font-fredoka), sans-serif;
+  font-weight: 700;
+  color: var(--color-white);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.sticker-shadow {
+  filter: drop-shadow(2px 4px 1px rgba(14, 74, 94, 0.28));
+}
+
+@keyframes login-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-5px);
+  }
+  40%,
+  80% {
+    transform: translateX(5px);
+  }
+}
+
+.animate-login-shake {
+  animation: login-shake 0.35s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
