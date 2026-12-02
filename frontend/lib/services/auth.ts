@@ -1,17 +1,27 @@
+
 import type {
   AdminProfile,
   LoginCredentials,
   LoginResult,
 } from "@/lib/types/auth";
+
 import {
   buildApiUrl,
-  clearStoredAuthToken,
-  getAuthHeaders,
   isRecord,
   readOptionalString,
   readString,
-  setStoredAuthToken,
 } from "@/lib/utils/api";
+
+// Cache profil Admin selama aplikasi berjalan
+let cachedAdmin: AdminProfile | null = null;
+
+export function getCachedAdmin(): AdminProfile | null {
+  return cachedAdmin;
+}
+
+export function setCachedAdmin(admin: AdminProfile | null): void {
+  cachedAdmin = admin;
+}
 
 function normalizeAdminProfile(raw: unknown): AdminProfile {
   if (!isRecord(raw)) {
@@ -32,50 +42,82 @@ function normalizeAdminProfile(raw: unknown): AdminProfile {
 
   const username = readOptionalString(source, ["username"]);
   const email = readOptionalString(source, ["email"]);
-  const name = readString(source, ["name", "username", "email"], "Admin");
 
   return {
     id: readString(source, ["id", "admin_id", "user_id", "uuid"], "admin"),
-    name,
+    name: readString(source, ["name", "username", "email"], "Admin"),
     email,
     username,
-    avatarUrl: readOptionalString(source, ["avatar_url", "avatarUrl", "avatar"]),
+    avatarUrl: readOptionalString(source, [
+      "avatar_url",
+      "avatarUrl",
+      "avatar",
+    ]),
   };
 }
 
-function extractAuthToken(payload: unknown): string | null {
-  if (!isRecord(payload)) return null;
-  const direct = readOptionalString(payload, [
-    "token",
-    "access_token",
-    "accessToken",
-  ]);
-  if (direct) return direct;
+async function getCsrfToken(): Promise<string> {
+  let response: Response;
 
-  if (isRecord(payload.data)) {
-    return readOptionalString(payload.data, [
-      "token",
-      "access_token",
-      "accessToken",
-    ]);
+  try {
+    response = await fetch(buildApiUrl("/api/admin/csrf-token"), {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+      credentials: "include",
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error("Tidak dapat terhubung ke server autentikasi.");
   }
-  return null;
+
+  if (!response.ok) {
+    throw new Error("Gagal mendapatkan CSRF token dari server.");
+  }
+
+  const payload: unknown = await response.json();
+
+  if (!isRecord(payload) || typeof payload.csrf_token !== "string") {
+    throw new Error("CSRF token tidak ditemukan.");
+  }
+
+  return payload.csrf_token;
 }
 
 async function extractSafeAuthError(
   response: Response,
   fallbackMessage: string,
 ): Promise<string> {
-  if (response.status === 401 || response.status === 422) {
-    try {
-      const body: unknown = await response.json();
-      if (isRecord(body) && typeof body.message === "string" && body.message.trim()) {
+  try {
+    const body: unknown = await response.json();
+
+    if (isRecord(body)) {
+      if (isRecord(body.errors)) {
+        const usernameErrors = body.errors.username;
+        const passwordErrors = body.errors.password;
+
+        const firstError = Array.isArray(usernameErrors)
+          ? usernameErrors[0]
+          : Array.isArray(passwordErrors)
+            ? passwordErrors[0]
+            : null;
+
+        if (typeof firstError === "string") {
+          return firstError;
+        }
+      }
+
+      if (typeof body.message === "string" && body.message.trim()) {
         return body.message.trim();
       }
-    } catch {
-      // Ignore non-JSON bodies
     }
-    return "Email/username atau password salah.";
+  } catch {
+    // Abaikan response yang bukan JSON.
+  }
+
+  if (response.status === 401 || response.status === 422) {
+    return "Username atau password salah.";
   }
 
   if (response.status === 404) {
@@ -83,16 +125,7 @@ async function extractSafeAuthError(
   }
 
   if (response.status >= 500) {
-    return "Terjadi gangguan pada server autentikasi. Silakan coba lagi nanti.";
-  }
-
-  try {
-    const body: unknown = await response.json();
-    if (isRecord(body) && typeof body.message === "string" && body.message.trim()) {
-      return body.message.trim();
-    }
-  } catch {
-    // Ignore non-JSON bodies
+    return "Terjadi gangguan pada server autentikasi.";
   }
 
   return fallbackMessage;
@@ -101,27 +134,26 @@ async function extractSafeAuthError(
 export async function loginAdmin(
   credentials: LoginCredentials,
 ): Promise<LoginResult> {
-  const identifier = credentials.identifier.trim();
+  const csrfToken = await getCsrfToken();
 
   let response: Response;
+
   try {
     response = await fetch(buildApiUrl("/api/admin/login"), {
       method: "POST",
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
+        "X-CSRF-TOKEN": csrfToken,
       },
       credentials: "include",
       body: JSON.stringify({
-        email: identifier,
-        username: identifier,
+        username: credentials.identifier.trim(),
         password: credentials.password,
       }),
     });
   } catch {
-    throw new Error(
-      "Tidak dapat terhubung ke server autentikasi. Periksa koneksi atau status backend.",
-    );
+    throw new Error("Tidak dapat terhubung ke server autentikasi.");
   }
 
   if (!response.ok) {
@@ -130,43 +162,44 @@ export async function loginAdmin(
     );
   }
 
-  let payload: unknown = null;
-  try {
-    payload = await response.json();
-  } catch {
-    // Allow 200/204 empty JSON responses for cookie-based auth
-  }
-
-  const token = extractAuthToken(payload);
-  if (token) {
-    setStoredAuthToken(token);
-  }
-
+  const payload: unknown = await response.json();
   const dataSource =
     isRecord(payload) && "data" in payload ? payload.data : payload;
+
   const admin = normalizeAdminProfile(dataSource);
 
-  return { admin, token };
+  // Simpan profil setelah login berhasil
+  setCachedAdmin(admin);
+
+  return {
+    admin,
+    token: null,
+  };
 }
 
 export async function getCurrentAdmin(
   signal?: AbortSignal,
 ): Promise<AdminProfile | null> {
   let response: Response;
+
   try {
     response = await fetch(buildApiUrl("/api/admin/me"), {
       method: "GET",
-      headers: getAuthHeaders(),
+      headers: {
+        Accept: "application/json",
+      },
       credentials: "include",
+      cache: "no-store",
       signal,
     });
-  } catch (err) {
-    if (signal?.aborted) throw err;
+  } catch (error) {
+    if (signal?.aborted) throw error;
+
     throw new Error("Gagal memeriksa sesi autentikasi admin.");
   }
 
   if (response.status === 401 || response.status === 403) {
-    clearStoredAuthToken();
+    setCachedAdmin(null);
     return null;
   }
 
@@ -179,21 +212,31 @@ export async function getCurrentAdmin(
   const payload: unknown = await response.json();
   const dataSource =
     isRecord(payload) && "data" in payload ? payload.data : payload;
-  return normalizeAdminProfile(dataSource);
+
+  const admin = normalizeAdminProfile(dataSource);
+
+  // Perbarui cache berdasarkan sesi dari server
+  setCachedAdmin(admin);
+
+  return admin;
 }
 
 export async function logoutAdmin(): Promise<void> {
+  const csrfToken = await getCsrfToken();
+
   let response: Response;
+
   try {
     response = await fetch(buildApiUrl("/api/admin/logout"), {
       method: "POST",
-      headers: getAuthHeaders(),
+      headers: {
+        Accept: "application/json",
+        "X-CSRF-TOKEN": csrfToken,
+      },
       credentials: "include",
     });
   } catch {
-    throw new Error(
-      "Tidak dapat terhubung ke server untuk logout. Silakan coba lagi.",
-    );
+    throw new Error("Tidak dapat terhubung ke server untuk logout.");
   }
 
   if (!response.ok) {
@@ -202,5 +245,6 @@ export async function logoutAdmin(): Promise<void> {
     );
   }
 
-  clearStoredAuthToken();
+  // Hapus cache setelah logout berhasil
+  setCachedAdmin(null);
 }
