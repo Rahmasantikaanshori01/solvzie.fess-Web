@@ -1,10 +1,21 @@
 import { MAX_MESSAGE_LENGTH } from "./constants";
 
+export interface NglDesign {
+  backgroundType: "gradient" | "photo";
+  gradientKey: string;
+  designImageUrl: string | null;
+  bubblePosition: string;
+}
+
 export interface NglProfile {
   slug: string;
   name: string;
+  title: string;
+  type: string;
+  active: boolean;
   avatar: string | null;
-  theme: "default";
+  theme: string;
+  design: NglDesign;
 }
 
 export interface SendMessageResult {
@@ -14,72 +25,86 @@ export interface SendMessageResult {
   error?: string;
 }
 
-/**
- * Temporary mock profiles.
- * Replace `getNgl` and `sendMessage` implementations with Supabase / Firebase calls later.
- * Never place API keys or secrets directly in client source files; use `import.meta.env.VITE_*`.
- */
-const MOCK_PROFILES: Record<string, NglProfile> = {
-  raka: {
-    slug: "raka",
-    name: "Raka",
-    avatar: null,
-    theme: "default",
-  },
-  nadia: {
-    slug: "nadia",
-    name: "Nadia",
-    avatar: null,
-    theme: "default",
-  },
-};
+const API_BASE = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000").replace(/\/$/, "");
 
 function normalizeSlug(slug: string): string {
-  return slug.trim().toLowerCase();
+  return slug.trim().replace(/^@+/, "").toLowerCase();
 }
 
-/**
- * Fetch public NGL profile metadata by slug.
- *
- * Future Supabase replacement example:
- * const { data, error } = await supabase
- *   .from("ngl_profiles")
- *   .select("slug, name, avatar_url, theme")
- *   .eq("slug", normalizeSlug(slug))
- *   .maybeSingle();
- */
 export async function getNgl(slug: string): Promise<NglProfile | null> {
   const normalized = normalizeSlug(slug);
   if (!normalized) {
     return null;
   }
 
-  return MOCK_PROFILES[normalized] ?? null;
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}/api/v1/public/ngls/${encodeURIComponent(normalized)}`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+      },
+      cache: "no-store",
+    });
+  } catch {
+    throw new Error("Tidak dapat terhubung ke server.");
+  }
+
+  if (response.status === 404) {
+    return null;
+  }
+
+  const payload = await response.json().catch(() => null);
+  const data = payload && typeof payload === "object" && "data" in payload ? payload.data : null;
+
+  if (response.status === 403 && data && typeof data === "object") {
+    return {
+      slug: String(data.slug ?? normalized),
+      name: String(data.title ?? data.name ?? normalized),
+      title: String(data.title ?? data.name ?? normalized),
+      type: "menfess",
+      active: false,
+      avatar: null,
+      theme: "default",
+      design: {
+        backgroundType: "gradient",
+        gradientKey: "candySunset",
+        designImageUrl: null,
+        bubblePosition: "tengah",
+      },
+    };
+  }
+
+  if (!response.ok || !data || typeof data !== "object") {
+    return null;
+  }
+
+  const rawDesign =
+    data.design && typeof data.design === "object" ? data.design : {};
+
+  return {
+    slug: String(data.slug ?? normalized),
+    name: String(data.title ?? data.name ?? normalized),
+    title: String(data.title ?? data.name ?? normalized),
+    type: String(data.type ?? "menfess"),
+    active: data.active !== false,
+    avatar: typeof data.avatar_url === "string" ? data.avatar_url : null,
+    theme: String(rawDesign.gradient_key ?? "default"),
+    design: {
+      backgroundType: rawDesign.background_type === "photo" ? "photo" : "gradient",
+      gradientKey: String(rawDesign.gradient_key ?? "candySunset"),
+      designImageUrl:
+        typeof rawDesign.design_image_url === "string" ? rawDesign.design_image_url : null,
+      bubblePosition: String(rawDesign.bubble_position ?? "tengah"),
+    },
+  };
 }
 
-/**
- * Send an anonymous message to an NGL inbox.
- *
- * Future Supabase replacement example:
- * const { data, error } = await supabase
- *   .from("ngl_messages")
- *   .insert({ recipient_slug: normalizeSlug(slug), body: trimmed })
- *   .select("id, created_at")
- *   .single();
- */
 export async function sendMessage(
   slug: string,
   text: string,
 ): Promise<SendMessageResult> {
   const normalized = normalizeSlug(slug);
-  const profile = await getNgl(normalized);
-  if (!profile) {
-    return {
-      ok: false,
-      error: "NGL tidak ditemukan.",
-    };
-  }
-
   const trimmed = text.trim();
   if (!trimmed) {
     return {
@@ -95,11 +120,47 @@ export async function sendMessage(
     };
   }
 
-  await new Promise((resolve) => setTimeout(resolve, 350));
+  let response: Response;
+  try {
+    response = await fetch(
+      `${API_BASE}/api/v1/public/ngls/${encodeURIComponent(normalized)}/messages`,
+      {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ content: trimmed }),
+      },
+    );
+  } catch {
+    return {
+      ok: false,
+      error: "Tidak dapat terhubung ke server.",
+    };
+  }
+
+  const payload = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const errMsg =
+      payload && typeof payload === "object" && typeof payload.message === "string"
+        ? payload.message
+        : "Gagal mengirim pesan.";
+    return {
+      ok: false,
+      error: errMsg,
+    };
+  }
+
+  const data = payload && typeof payload === "object" && "data" in payload ? payload.data : null;
 
   return {
     ok: true,
-    id: `mock-${Date.now()}`,
-    createdAt: new Date().toISOString(),
+    id: data && typeof data === "object" && data.id != null ? String(data.id) : undefined,
+    createdAt:
+      data && typeof data === "object" && typeof data.created_at === "string"
+        ? data.created_at
+        : new Date().toISOString(),
   };
 }

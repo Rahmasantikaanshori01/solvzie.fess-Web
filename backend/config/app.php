@@ -54,6 +54,8 @@ return [
 
     'url' => env('APP_URL', 'http://localhost'),
 
+    'ngl_public_url' => env('NGL_PUBLIC_URL', 'https://solvzie.fess'),
+
     /*
     |--------------------------------------------------------------------------
     | Application Timezone

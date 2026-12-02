@@ -8,11 +8,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Facades\Storage;
 
 class Ngl extends Model
 {
     /** @use HasFactory<NglFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     protected $table = 'ngls';
 
@@ -23,7 +25,18 @@ class Ngl extends Model
         'status',
         'description',
         'slug',
+        'background_type',
+        'gradient_key',
+        'design_image_path',
+        'bubble_position',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'deleted_at' => 'datetime',
+        ];
+    }
 
     /**
      * @return BelongsTo<User, $this>
@@ -39,6 +52,27 @@ class Ngl extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(Message::class, 'ngl_id');
+    }
+
+    public function publicLink(): string
+    {
+        $base = rtrim((string) config('app.ngl_public_url', 'https://solvzie.fess'), '/');
+
+        return $base . '/@' . $this->slug;
+    }
+
+    public function resolveDesignImageUrl(?string $hostBase = null): ?string
+    {
+        if (!$this->design_image_path) {
+            return null;
+        }
+
+        $relative = ltrim($this->design_image_path, '/');
+        if ($hostBase !== null && $hostBase !== '') {
+            return rtrim($hostBase, '/') . '/storage/' . $relative;
+        }
+
+        return Storage::disk('public')->url($relative);
     }
 
     public function scopeFilterType(Builder $query, ?string $type): Builder

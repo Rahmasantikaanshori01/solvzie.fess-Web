@@ -20,14 +20,32 @@ class Message extends Model
         'ngl_id',
         'content',
         'sender_hint',
+        'is_read',
+        'read_at',
+        'is_archived',
+        'archived_at',
+        'story_published_at',
+        'story_shared_count',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'is_read' => 'boolean',
+            'read_at' => 'datetime',
+            'is_archived' => 'boolean',
+            'archived_at' => 'datetime',
+            'story_published_at' => 'datetime',
+            'story_shared_count' => 'integer',
+        ];
+    }
 
     /**
      * @return BelongsTo<Ngl, $this>
      */
     public function ngl(): BelongsTo
     {
-        return $this->belongsTo(Ngl::class, 'ngl_id');
+        return $this->belongsTo(Ngl::class, 'ngl_id')->withTrashed();
     }
 
     /**
@@ -36,6 +54,13 @@ class Message extends Model
     public function reports(): HasMany
     {
         return $this->hasMany(MessageReport::class, 'message_id');
+    }
+
+    public function scopeForUser(Builder $query, int $userId): Builder
+    {
+        return $query->whereHas('ngl', function (Builder $nglQuery) use ($userId): void {
+            $nglQuery->withTrashed()->where('user_id', $userId);
+        });
     }
 
     public function scopeFilterNgl(Builder $query, ?int $nglId): Builder
@@ -75,6 +100,7 @@ class Message extends Model
                 ->whereRaw("LOWER(content) LIKE ? ESCAPE '\\'", [$pattern])
                 ->orWhereHas('ngl', function (Builder $nglQuery) use ($pattern): void {
                     $nglQuery
+                        ->withTrashed()
                         ->whereRaw("LOWER(title) LIKE ? ESCAPE '\\'", [$pattern])
                         ->orWhereHas('owner', function (Builder $ownerQuery) use ($pattern): void {
                             $ownerQuery->whereRaw(

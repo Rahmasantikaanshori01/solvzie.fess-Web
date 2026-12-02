@@ -26,6 +26,7 @@ class NglController extends Controller
 
         $paginator = Ngl::query()
             ->with('owner')
+            ->withCount('messages')
             ->filterType($validated['type'] ?? null)
             ->filterStatus($validated['status'] ?? null)
             ->searchTerm($validated['search'] ?? null)
@@ -46,7 +47,7 @@ class NglController extends Controller
 
     public function show(Request $request, string $id): JsonResponse
     {
-        $ngl = Ngl::query()->with('owner')->find($id);
+        $ngl = Ngl::query()->with('owner')->withCount('messages')->find($id);
 
         if (!$ngl) {
             return response()->json([
@@ -62,7 +63,7 @@ class NglController extends Controller
 
     public function updateStatus(UpdateNglStatusRequest $request, string $id): JsonResponse
     {
-        $ngl = Ngl::query()->with('owner')->find($id);
+        $ngl = Ngl::query()->with('owner')->withCount('messages')->find($id);
 
         if (!$ngl) {
             return response()->json([

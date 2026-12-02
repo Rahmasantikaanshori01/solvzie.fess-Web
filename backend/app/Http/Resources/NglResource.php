@@ -41,7 +41,7 @@ class NglResource extends JsonResource
             'type' => $this->type,
             'status' => $this->status,
             'owner' => $ownerData,
-            'messages_count' => 0,
+            'messages_count' => (int) ($this->messages_count ?? 0),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

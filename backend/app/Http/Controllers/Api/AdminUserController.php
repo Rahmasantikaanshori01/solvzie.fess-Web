@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Admin;
+use App\Models\Message;
 use App\Models\User;
 use App\Services\ActivityLogService;
 use Illuminate\Http\JsonResponse;
@@ -18,6 +19,7 @@ class AdminUserController extends Controller
         private readonly ActivityLogService $activityLogService,
     ) {
     }
+
     public function index(Request $request): JsonResponse
     {
         $validator = Validator::make(
@@ -46,22 +48,35 @@ class AdminUserController extends Controller
         $validated = $validator->validated();
         $perPage = (int) ($validated['per_page'] ?? 10);
         $status = $validated['status'] ?? null;
-        $search = isset($validated['search']) ? trim((string) $validated['search']) : '';
+        $search = isset($validated['search'])
+            ? trim((string) $validated['search'])
+            : '';
 
-        $query = User::query();
+        $query = User::query()->withCount('ngls');
 
         if ($status !== null && $status !== '') {
             $query->where('status', $status);
         }
 
         if ($search !== '') {
-            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], mb_strtolower($search));
+            $escaped = str_replace(
+                ['\\', '%', '_'],
+                ['\\\\', '\\%', '\\_'],
+                mb_strtolower($search)
+            );
+
             $pattern = '%' . $escaped . '%';
 
             $query->where(function ($subQuery) use ($pattern) {
                 $subQuery
-                    ->whereRaw("LOWER(COALESCE(username, name)) LIKE ? ESCAPE '\\'", [$pattern])
-                    ->orWhereRaw("LOWER(email) LIKE ? ESCAPE '\\'", [$pattern]);
+                    ->whereRaw(
+                        "LOWER(COALESCE(username, name)) LIKE ? ESCAPE '\\'",
+                        [$pattern]
+                    )
+                    ->orWhereRaw(
+                        "LOWER(email) LIKE ? ESCAPE '\\'",
+                        [$pattern]
+                    );
             });
         }
 
@@ -86,7 +101,9 @@ class AdminUserController extends Controller
 
     public function show(string $id): JsonResponse
     {
-        $user = User::query()->find($id);
+        $user = User::query()
+            ->withCount('ngls')
+            ->find($id);
 
         if (!$user) {
             return response()->json([
@@ -102,7 +119,9 @@ class AdminUserController extends Controller
 
     public function updateStatus(Request $request, string $id): JsonResponse
     {
-        $user = User::query()->find($id);
+        $user = User::query()
+            ->withCount('ngls')
+            ->find($id);
 
         if (!$user) {
             return response()->json([
@@ -130,12 +149,15 @@ class AdminUserController extends Controller
         }
 
         $validated = $validator->validated();
+
         $user->status = $validated['status'];
         $user->save();
 
         $admin = Auth::guard('admin')->user();
+
         if ($admin instanceof Admin) {
             $userLabel = $user->username ?? $user->name;
+
             $this->activityLogService->recordAdmin(
                 $admin,
                 'Ubah Status User',
@@ -160,9 +182,11 @@ class AdminUserController extends Controller
             'id' => $user->id,
             'username' => $user->username ?? $user->name,
             'email' => $user->email,
-            'avatar_url' => null,
+            'avatar_url' => $user->resolveAvatarUrl(),
             'status' => $user->status ?? 'active',
-            'ngl_count' => 0,
+            'ngl_count' => (int) (
+                $user->ngls_count ?? $user->ngls()->count()
+            ),
             'created_at' => $user->created_at?->toISOString(),
         ];
     }
@@ -172,11 +196,15 @@ class AdminUserController extends Controller
      */
     private function formatUserDetail(User $user): array
     {
+        $messagesCount = Message::query()
+            ->forUser((int) $user->id)
+            ->count();
+
         return [
             ...$this->formatUserSummary($user),
-            'messages_count' => 0,
-            'last_active_at' => null,
-            'bio' => null,
+            'messages_count' => $messagesCount,
+            'last_active_at' => $user->last_active_at?->toISOString(),
+            'bio' => $user->bio,
         ];
     }
 }
