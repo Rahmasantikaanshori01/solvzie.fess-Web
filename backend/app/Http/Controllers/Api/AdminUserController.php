@@ -3,14 +3,21 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admin;
 use App\Models\User;
+use App\Services\ActivityLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 class AdminUserController extends Controller
 {
+    public function __construct(
+        private readonly ActivityLogService $activityLogService,
+    ) {
+    }
     public function index(Request $request): JsonResponse
     {
         $validator = Validator::make(
@@ -125,6 +132,18 @@ class AdminUserController extends Controller
         $validated = $validator->validated();
         $user->status = $validated['status'];
         $user->save();
+
+        $admin = Auth::guard('admin')->user();
+        if ($admin instanceof Admin) {
+            $userLabel = $user->username ?? $user->name;
+            $this->activityLogService->recordAdmin(
+                $admin,
+                'Ubah Status User',
+                "Mengubah status user @{$userLabel} menjadi {$user->status}",
+                "User #{$user->id}",
+                $request,
+            );
+        }
 
         return response()->json([
             'message' => 'Status user berhasil diperbarui',

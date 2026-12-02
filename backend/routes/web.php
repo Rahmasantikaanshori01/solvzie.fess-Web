@@ -2,8 +2,10 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Admin\ActivityLogController;
 use App\Http\Controllers\Admin\MessageController;
 use App\Http\Controllers\Admin\NglController;
+use App\Http\Controllers\Admin\SettingController;
 use App\Http\Controllers\Api\AdminAuthController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Middleware\EnsureAdminAccess;
@@ -44,6 +46,11 @@ Route::prefix('api/admin')->group(function () {
         Route::get('/messages', [MessageController::class, 'index']);
         Route::get('/messages/{id}', [MessageController::class, 'show']);
         Route::patch('/messages/{id}/review', [MessageController::class, 'review']);
+
+        Route::get('/activity-logs', [ActivityLogController::class, 'index']);
+
+        Route::get('/settings', [SettingController::class, 'show']);
+        Route::put('/settings', [SettingController::class, 'update']);
     });
 
 });

@@ -5,13 +5,19 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\IndexMessageRequest;
 use App\Http\Resources\MessageResource;
+use App\Models\Admin;
 use App\Models\Message;
+use App\Services\ActivityLogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class MessageController extends Controller
 {
+    public function __construct(
+        private readonly ActivityLogService $activityLogService,
+    ) {
+    }
     public function index(IndexMessageRequest $request): JsonResponse
     {
         $validated = $request->validated();
@@ -86,6 +92,17 @@ class MessageController extends Controller
             ]);
 
         $message->load('reports');
+
+        $admin = Auth::guard('admin')->user();
+        if ($admin instanceof Admin) {
+            $this->activityLogService->recordAdmin(
+                $admin,
+                'Tinjau Laporan Pesan',
+                "Menandai laporan pada pesan #{$message->id} sebagai sudah ditinjau",
+                "Message #{$message->id}",
+                $request,
+            );
+        }
 
         return response()->json([
             'message' => 'Laporan pesan berhasil ditandai sudah ditinjau',
