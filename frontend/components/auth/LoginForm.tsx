@@ -10,15 +10,11 @@ import {
 } from "@/components/admin/Decorations";
 import { getCurrentAdmin, loginAdmin } from "@/lib/services/auth";
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 
 function validateIdentifier(value: string): string | null {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return "Email atau username wajib diisi.";
-  }
-  if (trimmed.includes("@") && !EMAIL_PATTERN.test(trimmed)) {
-    return "Format email tidak sesuai.";
+  if (!value.trim()) {
+    return "Username wajib diisi.";
   }
   return null;
 }
@@ -147,13 +143,13 @@ export function LoginForm() {
             aria-busy={isSubmitting}
             className="flex flex-col gap-5"
           >
-            {/* Email / Username */}
+            {/* Username */}
             <div>
               <label
                 htmlFor="login-identifier"
                 className="mb-2 block font-mono text-xs font-bold text-[var(--color-ink)]"
               >
-                Email atau Username
+                Username
               </label>
               <div
                 className={[
@@ -171,7 +167,7 @@ export function LoginForm() {
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck={false}
-                  placeholder="Masukkan email atau username"
+                  placeholder="Masukkan username"
                   value={identifier}
                   disabled={isSubmitting}
                   required

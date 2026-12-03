@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -12,7 +13,10 @@ import {
   PurpleStarSticker,
 } from "./Decorations";
 import { LogoutConfirmModal } from "./LogoutConfirmModal";
-import { getCurrentAdmin } from "@/lib/services/auth";
+import {
+  getCachedAdmin,
+  getCurrentAdmin,
+} from "@/lib/services/auth";
 import type { AdminProfile } from "@/lib/types/auth";
 
 interface NavItem {
@@ -36,15 +40,22 @@ interface AdminShellProps {
   children: ReactNode;
 }
 
-export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
+export function AdminShell({
+  pageTitle,
+  subtitle,
+  children,
+}: AdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
 
   const [authStatus, setAuthStatus] = useState<
-    "checking" | "authenticated" | "unauthenticated"
+    "checking" | "authenticated" | "unauthenticated" | "error"
   >("checking");
-  const [adminProfile, setAdminProfile] = useState<AdminProfile | null>(null);
 
+  const [adminProfile, setAdminProfile] =
+    useState<AdminProfile | null>(null);
+
+  const [authRetry, setAuthRetry] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [logoutModalOpen, setLogoutModalOpen] = useState(false);
 
@@ -52,16 +63,28 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef(false);
 
-  // Verify frontend session state via API on protected admin routes
+  // Check cache first before requesting the backend
   useEffect(() => {
+    const cachedAdmin = getCachedAdmin();
+
+    if (cachedAdmin) {
+      setAdminProfile(cachedAdmin);
+      setAuthStatus("authenticated");
+      return;
+    }
+
     const controller = new AbortController();
 
     const verifySession = async () => {
       try {
+        setAuthStatus("checking");
+
         const profile = await getCurrentAdmin(controller.signal);
+
         if (controller.signal.aborted) return;
 
         if (!profile) {
+          setAdminProfile(null);
           setAuthStatus("unauthenticated");
           router.replace("/login");
           return;
@@ -71,20 +94,23 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
         setAuthStatus("authenticated");
       } catch {
         if (controller.signal.aborted) return;
-        setAuthStatus("unauthenticated");
-        router.replace("/login");
+
+        setAuthStatus("error");
       }
     };
 
     void verifySession();
-    return () => controller.abort();
-  }, [router]);
 
+    return () => controller.abort();
+  }, [router, authRetry]);
+
+  // Mobile drawer behavior
   useEffect(() => {
     if (!drawerOpen) {
       if (wasOpenRef.current) {
         menuButtonRef.current?.focus();
       }
+
       wasOpenRef.current = false;
       return;
     }
@@ -99,9 +125,35 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
     };
 
     document.addEventListener("keydown", handleKeyDown);
+
     return () => document.removeEventListener("keydown", handleKeyDown);
   }, [drawerOpen]);
 
+  // Authentication error state
+  if (authStatus === "error") {
+    return (
+      <div className="bg-admin-grid flex min-h-dvh w-full items-center justify-center px-6">
+        <div className="admin-card flex flex-col items-center gap-4 px-6 py-5 text-center">
+          <p className="font-mono text-sm font-bold text-[var(--color-danger)]">
+            Gagal memeriksa sesi admin.
+          </p>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAuthStatus("checking");
+              setAuthRetry((previous) => previous + 1);
+            }}
+            className="rounded-full bg-[var(--color-purple)] px-5 py-2 font-sans text-sm font-bold text-white"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Authentication loading state
   if (authStatus !== "authenticated") {
     return (
       <div
@@ -114,6 +166,7 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
             aria-hidden="true"
             className="h-5 w-5 animate-spin rounded-full border-2 border-[var(--color-purple)] border-t-transparent"
           />
+
           <p className="font-mono text-xs font-bold text-[var(--color-teal-dark)] sm:text-sm">
             {authStatus === "unauthenticated"
               ? "Mengalihkan ke halaman login..."
@@ -132,6 +185,7 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
       {NAV_ITEMS.map((item) => {
         const isActive =
           pathname === item.href || pathname.startsWith(`${item.href}/`);
+
         return (
           <Link
             key={item.href}
@@ -151,6 +205,7 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
             ].join(" ")}
           >
             <AdminIcon name={item.icon} size={18} className="shrink-0" />
+
             <span
               className={
                 isMobileDrawer
@@ -182,7 +237,10 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
       ].join(" ")}
     >
       <AdminIcon name="logout" size={17} className="shrink-0" />
-      <span className={isMobileDrawer ? "" : "md:hidden lg:inline"}>Logout</span>
+
+      <span className={isMobileDrawer ? "" : "md:hidden lg:inline"}>
+        Logout
+      </span>
     </button>
   );
 
@@ -203,10 +261,12 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
               <span className="text-[var(--color-pink)]">.</span>
               fess
             </span>
+
             <span className="hidden md:inline lg:hidden" aria-hidden="true">
               s<span className="text-[var(--color-pink)]">.</span>f
             </span>
           </Link>
+
           {renderNavLinks(false)}
         </div>
 
@@ -218,6 +278,7 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
             <PurpleStarSticker className="h-9 w-9 -rotate-12 self-start" />
             <OrangeFishSticker className="h-10 w-16 -rotate-6 self-end" />
           </div>
+
           {renderLogoutButton(false)}
         </div>
       </aside>
@@ -235,6 +296,7 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
             onClick={() => setDrawerOpen(false)}
             aria-hidden="true"
           />
+
           <div className="bg-sidebar-grid relative z-10 flex h-full w-64 max-w-[80vw] flex-col justify-between px-4 py-5 shadow-2xl">
             <div>
               <div className="mb-6 flex items-center justify-between">
@@ -245,6 +307,7 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
                 >
                   solvzie<span className="text-[var(--color-pink)]">.</span>fess
                 </Link>
+
                 <button
                   ref={closeButtonRef}
                   type="button"
@@ -255,8 +318,10 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
                   <AdminIcon name="close" size={20} />
                 </button>
               </div>
+
               {renderNavLinks(true)}
             </div>
+
             <div className="pt-4">{renderLogoutButton(true)}</div>
           </div>
         </div>
@@ -265,12 +330,13 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
       {/* Main Content Area */}
       <div className="relative min-h-dvh md:pl-[72px] lg:pl-[170px]">
         <div className="relative mx-auto flex min-h-dvh w-full max-w-[1440px] flex-col px-4 pb-10 pt-5 sm:px-6 lg:px-8 lg:pt-7">
-          {/* Header Decorations (hidden on small screens) */}
+          {/* Header Decorations */}
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 top-0 hidden overflow-hidden lg:block"
           >
             <HangingNotesDecoration className="mx-auto h-14 w-44" />
+
             <div className="absolute right-[24%] top-4 flex items-center gap-1">
               <Burst2026Sticker className="h-14 w-16 rotate-6" />
               <PurpleStarSticker className="mt-4 h-8 w-8 -rotate-12" />
@@ -295,6 +361,7 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
                 <h1 className="admin-pill-title -rotate-3 bg-gradient-to-r from-[var(--color-purple)] to-[var(--color-blue)] px-4 py-1 text-lg sm:px-5 sm:text-2xl">
                   {pageTitle}
                 </h1>
+
                 {subtitle && (
                   <p className="mt-2 font-mono text-xs text-[var(--color-white)]/90 sm:text-sm">
                     {subtitle}
@@ -319,6 +386,7 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
                 >
                   {adminInitial}
                 </div>
+
                 <span className="font-mono text-xs font-bold text-[var(--color-white)] sm:text-sm">
                   {adminName}
                 </span>
@@ -329,7 +397,7 @@ export function AdminShell({ pageTitle, subtitle, children }: AdminShellProps) {
           {/* Main Content */}
           <main className="relative z-10 flex-1">{children}</main>
 
-          {/* Bottom-right decorative sticky note */}
+          {/* Decorative Sticky Note */}
           <CornerStickyNote className="pointer-events-none fixed bottom-4 right-4 z-10 hidden h-10 w-10 rotate-12 lg:block" />
         </div>
       </div>

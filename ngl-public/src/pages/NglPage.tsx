@@ -36,11 +36,17 @@ export default function NglPage({ slug }: { slug: string }) {
     setSending(false);
     setSendError(null);
 
-    getNgl(slug).then((result) => {
-      if (!active) return;
-      setProfile(result);
-      setLoading(false);
-    });
+    getNgl(slug)
+      .then((result) => {
+        if (!active) return;
+        setProfile(result);
+        setLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setProfile(null);
+        setLoading(false);
+      });
 
     return () => {
       active = false;
@@ -136,6 +142,50 @@ export default function NglPage({ slug }: { slug: string }) {
                     <span>ditemukan.</span>
                   </h1>
                   <p>Akun @{slug} belum tersedia atau link yang kamu buka salah.</p>
+                  <span className="heading-spark">
+                    <Icon name="spark" size={37} />
+                  </span>
+                </div>
+              </div>
+              <div className="panel-bottom">
+                <span className="little-dot" />
+                100% anonim. 100% dari hati.
+                <span className="little-dot" />
+              </div>
+            </section>
+            <Star className="card-star floating" />
+          </div>
+          <p className="below-card">
+            <Icon name="lock" size={13} />
+            Tanpa nama. Tanpa dihakimi. Jadi diri sendiri.
+          </p>
+        </div>
+      </SiteShell>
+    );
+  }
+
+  if (!profile.active) {
+    return (
+      <SiteShell>
+        <div className="content-area">
+          <div className="card-surround">
+            <CardDecorations />
+            <section className="message-panel state-0" aria-live="polite">
+              <div className="section-label">
+                LINK NONAKTIF
+                <span>
+                  <Icon name="spark" size={15} />
+                </span>
+              </div>
+              <div className="dashed-content">
+                <div className="form-heading">
+                  <span className="eyebrow">SEDANG DITUTUP SEMENTARA</span>
+                  <h1>
+                    Link belum
+                    <br />
+                    <span>menerima pesan.</span>
+                  </h1>
+                  <p>Pemilik @{profile.slug} menonaktifkan link ini untuk sementara.</p>
                   <span className="heading-spark">
                     <Icon name="spark" size={37} />
                   </span>
