@@ -3,6 +3,7 @@
 
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Admin\ActivityLogController;
+use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\MessageController;
 use App\Http\Controllers\Admin\NglController;
 use App\Http\Controllers\Admin\SettingController;
@@ -39,6 +40,8 @@ Route::prefix('api/admin')->group(function () {
 
     // Route NGL & Message Monitoring (401 jika belum login, 403 jika bukan admin aktif)
     Route::middleware(EnsureAdminAccess::class)->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'index']);
+
         Route::get('/ngls', [NglController::class, 'index']);
         Route::get('/ngls/{id}', [NglController::class, 'show']);
         Route::patch('/ngls/{id}/status', [NglController::class, 'updateStatus']);

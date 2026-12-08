@@ -1,93 +1,53 @@
 import type {
   ActivityPoint,
+  ActivityType,
   ChartRange,
   DashboardPeriod,
   DashboardSummary,
   RecentActivityItem,
 } from "@/lib/types/dashboard";
+import {
+  buildApiUrl,
+  getAuthHeaders,
+  isRecord,
+  parseApiErrorMessage,
+  readNumber,
+  readString,
+} from "@/lib/utils/api";
 
-const THIS_MONTH_SERIES: ActivityPoint[] = [
-  { label: "Jan", value: 1000 },
-  { label: "Jan (Mid)", value: 18000 },
-  { label: "Feb", value: 33000 },
-  { label: "Feb (Mid)", value: 36000 },
-  { label: "Mar", value: 54000 },
-  { label: "Mar (Mid)", value: 54000 },
-  { label: "Apr", value: 35000 },
-  { label: "Apr (Mid)", value: 51000 },
-  { label: "Mei", value: 62000 },
-  { label: "Mei (Mid)", value: 60000 },
-  { label: "Jun", value: 78000 },
-];
+function normalizeActivityType(value: unknown): ActivityType {
+  if (typeof value === "string") {
+    const normalized = value.toLowerCase().trim();
+    if (normalized === "user" || normalized === "ngl" || normalized === "message") {
+      return normalized;
+    }
+  }
+  return "user";
+}
 
-const THIS_YEAR_SERIES: ActivityPoint[] = [
-  { label: "Jan", value: 12000 },
-  { label: "Jan (Mid)", value: 21000 },
-  { label: "Feb", value: 29000 },
-  { label: "Feb (Mid)", value: 41000 },
-  { label: "Mar", value: 48000 },
-  { label: "Mar (Mid)", value: 59000 },
-  { label: "Apr", value: 63000 },
-  { label: "Apr (Mid)", value: 57000 },
-  { label: "Mei", value: 68000 },
-  { label: "Mei (Mid)", value: 72000 },
-  { label: "Jun", value: 75000 },
-];
+function normalizeActivitySeries(rawSeries: unknown): ActivityPoint[] {
+  if (!Array.isArray(rawSeries)) return [];
 
-const RECENT_ACTIVITIES: RecentActivityItem[] = [
-  {
-    id: "act-1",
-    type: "message",
-    title: "New message received",
-    timeLabel: "2 min ago",
-  },
-  {
-    id: "act-2",
-    type: "ngl",
-    title: "New NGL created",
-    timeLabel: "5 min ago",
-  },
-  {
-    id: "act-3",
-    type: "user",
-    title: "User registered",
-    timeLabel: "10 min ago",
-  },
-];
+  return rawSeries
+    .filter(isRecord)
+    .map((point) => ({
+      label: readString(point, ["label", "name"], "-"),
+      value: Math.max(0, readNumber(point, ["value", "count", "total"], 0)),
+    }));
+}
 
-const PERIOD_METRICS: Record<
-  DashboardPeriod,
-  Pick<
-    DashboardSummary,
-    "totalUsers" | "totalNgl" | "totalMessages" | "trend"
-  >
-> = {
-  "7d": {
-    totalUsers: 12540,
-    totalNgl: 8732,
-    totalMessages: 125670,
-    trend: {
-      users: 12,
-      ngl: 8,
-      messages: 45,
-    },
-  },
-  "30d": {
-    totalUsers: 18420,
-    totalNgl: 14290,
-    totalMessages: 312450,
-    trend: {
-      users: 24,
-      ngl: -3,
-      messages: 38,
-    },
-  },
-};
+function normalizeRecentActivities(rawList: unknown): RecentActivityItem[] {
+  if (!Array.isArray(rawList)) return [];
 
-const SERIES_BY_RANGE: Record<ChartRange, ActivityPoint[]> = {
-  this_month: THIS_MONTH_SERIES,
-  this_year: THIS_YEAR_SERIES,
-};
+  return rawList
+    .filter(isRecord)
+    .map((item, index) => ({
+      id: readString(item, ["id"], `activity-${index}`),
+      type: normalizeActivityType(item.type),
+      title: readString(item, ["title", "activity"], "-"),
+      timeLabel: readString(item, ["time_label", "timeLabel"], "-"),
+    }));
+}
 
 export function formatCount(value: number): string {
   return new Intl.NumberFormat("en-US").format(value);
@@ -105,15 +65,57 @@ export function formatCompactK(value: number): string {
 export async function getDashboardSummary(
   period: DashboardPeriod,
   chartRange: ChartRange = "this_month",
+  signal?: AbortSignal,
 ): Promise<DashboardSummary> {
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  const query = new URLSearchParams({
+    period,
+    chart_range: chartRange,
+  });
 
-  const metrics = PERIOD_METRICS[period];
-  const activitySeries = SERIES_BY_RANGE[chartRange];
+  let response: Response;
+  try {
+    response = await fetch(
+      buildApiUrl(`/api/admin/dashboard?${query.toString()}`),
+      {
+        method: "GET",
+        headers: getAuthHeaders(),
+        credentials: "include",
+        signal,
+      },
+    );
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    throw new Error(
+      "Tidak dapat terhubung ke server API. Periksa koneksi atau status backend.",
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(await parseApiErrorMessage(response));
+  }
+
+  const payload: unknown = await response.json();
+  if (!isRecord(payload)) {
+    throw new Error("Format respons dashboard tidak valid.");
+  }
+
+  const data = isRecord(payload.data) ? payload.data : payload;
+  const rawTrend = isRecord(data.trend) ? data.trend : {};
 
   return {
-    ...metrics,
-    activitySeries: activitySeries.map((point) => ({ ...point })),
-    recentActivities: RECENT_ACTIVITIES.map((item) => ({ ...item })),
+    totalUsers: readNumber(data, ["total_users", "totalUsers"], 0),
+    totalNgl: readNumber(data, ["total_ngl", "totalNgl"], 0),
+    totalMessages: readNumber(data, ["total_messages", "totalMessages"], 0),
+    trend: {
+      users: readNumber(rawTrend, ["users"], 0),
+      ngl: readNumber(rawTrend, ["ngl"], 0),
+      messages: readNumber(rawTrend, ["messages"], 0),
+    },
+    activitySeries: normalizeActivitySeries(
+      data.activity_series ?? data.activitySeries,
+    ),
+    recentActivities: normalizeRecentActivities(
+      data.recent_activities ?? data.recentActivities,
+    ),
   };
 }
