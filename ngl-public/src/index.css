@@ -85,15 +85,10 @@
   font-weight: 900;
   letter-spacing: -1px;
 }
-.brand-icon {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: #a9e7b4;
-  color: #23576b;
-  transform: rotate(-9deg);
-  display: grid;
-  place-items: center;
+.brand-logo {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
   margin-right: 10px;
 }
 .brand-dot {
@@ -1020,14 +1015,10 @@
     font-size: 20px;
     letter-spacing: -0.9px;
   }
-  .brand-icon {
-    width: 29px;
-    height: 29px;
-    border-radius: 8px;
+  .brand-logo {
+    width: 30px;
+    height: 30px;
     margin-right: 8px;
-  }
-  .brand-icon svg {
-    width: 20px;
   }
   .privacy-button {
     font-size: 8px;

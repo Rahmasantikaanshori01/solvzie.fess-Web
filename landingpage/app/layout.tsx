@@ -31,10 +31,6 @@ export const metadata: Metadata = {
   title: "solvzie.fess — Pesan kecil, cerita besar.",
   description:
     "Terima pesan anonim, seru dan aman! Buat link-mu di solvzie.fess, bagikan ke teman, lalu jadikan pesan favorit story Instagram. Unduh untuk Android.",
-  icons: {
-    icon: "/favicon.png",
-    apple: "/favicon.png",
-  },
   openGraph: {
     title: "solvzie.fess — Pesan kecil, cerita besar.",
     description:

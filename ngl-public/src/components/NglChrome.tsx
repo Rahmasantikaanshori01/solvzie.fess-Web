@@ -98,9 +98,11 @@ export function SiteShell({ children }: { children: ReactNode }) {
     <div className="site-shell">
       <header className="site-header">
         <a className="wordmark" href="./" aria-label="solvzie.fess beranda">
-          <span className="brand-icon">
-            <Icon name="spark" size={24} />
-          </span>
+          <img
+            src="/logo-192.png"
+            alt="solvzie.fess"
+            className="brand-logo rounded-full object-cover"
+          />
           solvzie<span className="brand-dot">.</span>fess<span className="brand-mini">®</span>
         </a>
         <button className="privacy-button" onClick={() => setPrivacyOpen(true)}>
