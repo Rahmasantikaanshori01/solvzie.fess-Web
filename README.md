@@ -99,17 +99,4 @@ npm install
 npm run dev
 ```
 
-## Development
-
-### Backend
-
-```bash
-php artisan
-```
-
-### Frontend
-
-```bash
-npm run dev
-```
 
