@@ -113,6 +113,3 @@ php artisan
 npm run dev
 ```
 
-## Repository
-
-[Solvzie.fess Web](https://github.com/Rahmasantikaanshori01/solvzie.fess-Web)
