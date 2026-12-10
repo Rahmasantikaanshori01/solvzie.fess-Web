@@ -4,6 +4,7 @@
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Request;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -16,16 +17,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
 
-        // Jangan redirect request yang belum login ke route login.
-        // API akan mengembalikan response 401 Unauthorized.
-        $middleware->redirectGuestsTo(
-            fn () => null
-        );
-
         $middleware->alias([
             'user.active' => \App\Http\Middleware\EnsureUserAccess::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
-    })->create();
+        $exceptions->shouldRenderJsonWhen(
+            fn (Request $request, Throwable $exception) =>
+                $request->is('api/*') || $request->expectsJson()
+        );
+    })
+    ->create();
