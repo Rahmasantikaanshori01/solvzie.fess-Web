@@ -1,3 +1,4 @@
+
 <?php
 
 use Illuminate\Foundation\Application;
@@ -14,6 +15,12 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+
+        // Jangan redirect request yang belum login ke route login.
+        // API akan mengembalikan response 401 Unauthorized.
+        $middleware->redirectGuestsTo(
+            fn () => null
+        );
 
         $middleware->alias([
             'user.active' => \App\Http\Middleware\EnsureUserAccess::class,
