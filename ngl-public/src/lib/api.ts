@@ -1,3 +1,4 @@
+
 import { MAX_MESSAGE_LENGTH } from "./constants";
 
 export interface NglDesign {
@@ -33,19 +34,24 @@ function normalizeSlug(slug: string): string {
 
 export async function getNgl(slug: string): Promise<NglProfile | null> {
   const normalized = normalizeSlug(slug);
+
   if (!normalized) {
     return null;
   }
 
   let response: Response;
+
   try {
-    response = await fetch(`${API_BASE}/api/v1/public/ngls/${encodeURIComponent(normalized)}`, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
+    response = await fetch(
+      `${API_BASE}/api/v1/public/ngls/${encodeURIComponent(normalized)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+        },
+        cache: "no-store",
       },
-      cache: "no-store",
-    });
+    );
   } catch {
     throw new Error("Tidak dapat terhubung ke server.");
   }
@@ -55,7 +61,10 @@ export async function getNgl(slug: string): Promise<NglProfile | null> {
   }
 
   const payload = await response.json().catch(() => null);
-  const data = payload && typeof payload === "object" && "data" in payload ? payload.data : null;
+  const data =
+    payload && typeof payload === "object" && "data" in payload
+      ? payload.data
+      : null;
 
   if (response.status === 403 && data && typeof data === "object") {
     return {
@@ -82,19 +91,27 @@ export async function getNgl(slug: string): Promise<NglProfile | null> {
   const rawDesign =
     data.design && typeof data.design === "object" ? data.design : {};
 
+  const avatarUrl =
+    typeof data.avatar_url === "string" ? data.avatar_url : null;
+
+  const designImageUrl =
+    typeof rawDesign.design_image_url === "string"
+      ? rawDesign.design_image_url
+      : null;
+
   return {
     slug: String(data.slug ?? normalized),
     name: String(data.title ?? data.name ?? normalized),
     title: String(data.title ?? data.name ?? normalized),
     type: String(data.type ?? "menfess"),
     active: data.active !== false,
-    avatar: typeof data.avatar_url === "string" ? data.avatar_url : null,
+    avatar: avatarUrl,
     theme: String(rawDesign.gradient_key ?? "default"),
     design: {
-      backgroundType: rawDesign.background_type === "photo" ? "photo" : "gradient",
+      backgroundType:
+        rawDesign.background_type === "photo" ? "photo" : "gradient",
       gradientKey: String(rawDesign.gradient_key ?? "candySunset"),
-      designImageUrl:
-        typeof rawDesign.design_image_url === "string" ? rawDesign.design_image_url : null,
+      designImageUrl,
       bubblePosition: String(rawDesign.bubble_position ?? "tengah"),
     },
   };
@@ -106,6 +123,7 @@ export async function sendMessage(
 ): Promise<SendMessageResult> {
   const normalized = normalizeSlug(slug);
   const trimmed = text.trim();
+
   if (!trimmed) {
     return {
       ok: false,
@@ -121,6 +139,7 @@ export async function sendMessage(
   }
 
   let response: Response;
+
   try {
     response = await fetch(
       `${API_BASE}/api/v1/public/ngls/${encodeURIComponent(normalized)}/messages`,
@@ -144,20 +163,29 @@ export async function sendMessage(
 
   if (!response.ok) {
     const errMsg =
-      payload && typeof payload === "object" && typeof payload.message === "string"
+      payload &&
+      typeof payload === "object" &&
+      typeof payload.message === "string"
         ? payload.message
         : "Gagal mengirim pesan.";
+
     return {
       ok: false,
       error: errMsg,
     };
   }
 
-  const data = payload && typeof payload === "object" && "data" in payload ? payload.data : null;
+  const data =
+    payload && typeof payload === "object" && "data" in payload
+      ? payload.data
+      : null;
 
   return {
     ok: true,
-    id: data && typeof data === "object" && data.id != null ? String(data.id) : undefined,
+    id:
+      data && typeof data === "object" && data.id != null
+        ? String(data.id)
+        : undefined,
     createdAt:
       data && typeof data === "object" && typeof data.created_at === "string"
         ? data.created_at
