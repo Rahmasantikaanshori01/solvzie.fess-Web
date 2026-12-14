@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getNgl, sendMessage, type NglProfile } from "../lib/api";
-import { DOWNLOAD_APP_URL, MAX_MESSAGE_LENGTH } from "../lib/constants";
+import { APP_DOWNLOAD_URL, MAX_MESSAGE_LENGTH } from "../lib/constants";
 import {
   Avatar,
   CardDecorations,
@@ -372,7 +372,7 @@ export default function NglPage({ slug }: { slug: string }) {
                   </button>
                   <a
                     className="outline-button"
-                    href={DOWNLOAD_APP_URL}
+                    href={APP_DOWNLOAD_URL}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
