@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DashboardController;
+use App\Http\Controllers\Api\V1\DeviceTokenController;
 use App\Http\Controllers\Api\V1\MessageController;
 use App\Http\Controllers\Api\V1\NglController;
 use App\Http\Controllers\Api\V1\ProfileController;
@@ -46,6 +47,10 @@ Route::prefix('v1')->group(function () {
         Route::patch('/profile/password', [ProfileController::class, 'updatePassword']);
         Route::get('/profile/notifications', [ProfileController::class, 'notifications']);
         Route::patch('/profile/notifications', [ProfileController::class, 'updateNotifications']);
+
+        // FCM Device Tokens (Push Notifications)
+        Route::post('/device-tokens', [DeviceTokenController::class, 'store']);
+        Route::delete('/device-tokens', [DeviceTokenController::class, 'destroy']);
 
         // NGL Management & Design Customization
         Route::get('/ngls', [NglController::class, 'index']);

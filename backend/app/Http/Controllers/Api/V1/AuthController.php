@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\V1\UserProfileResource;
 use App\Models\User;
+use App\Models\UserDeviceToken;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -180,7 +181,20 @@ class AuthController extends Controller
 
         // Only revoke the token used by this specific device so other devices stay signed in.
         if ($currentToken instanceof PersonalAccessToken) {
+            UserDeviceToken::query()
+                ->where('user_id', $user->id)
+                ->where('personal_access_token_id', $currentToken->id)
+                ->update(['is_active' => false]);
+
             $currentToken->delete();
+        }
+
+        $rawFcmToken = $request->input('fcm_token');
+        if ($user && is_string($rawFcmToken) && trim($rawFcmToken) !== '') {
+            UserDeviceToken::query()
+                ->where('user_id', $user->id)
+                ->where('token_hash', hash('sha256', trim($rawFcmToken)))
+                ->update(['is_active' => false]);
         }
 
         return response()->json([

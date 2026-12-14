@@ -58,6 +58,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(UserActivity::class, 'user_id');
     }
+
+    /**
+     * @return HasMany<UserDeviceToken, $this>
+     */
+    public function deviceTokens(): HasMany
+    {
+        return $this->hasMany(UserDeviceToken::class, 'user_id');
+    }
     public function resolveAvatarUrl(?string $hostBase = null): ?string
     {
         if ($this->avatar_url) {
