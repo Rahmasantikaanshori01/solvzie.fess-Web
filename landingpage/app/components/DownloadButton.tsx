@@ -23,7 +23,7 @@ export function DownloadButton({
     <a
       href={apkAvailable ? LANDING_LINKS.apkDownloadUrl : "#instal"}
       className={`button ${className}`}
-      download={apkAvailable ? true : undefined}
+      rel={apkAvailable ? "noopener noreferrer" : undefined}
       onClick={(event) => {
         if (!apkAvailable) {
           event.preventDefault();

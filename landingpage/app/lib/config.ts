@@ -1,11 +1,14 @@
 export type NoticeKind = "download" | "privacy" | "contact";
 
+export const APP_DOWNLOAD_URL =
+  "https://github.com/Rahmasantikaanshori01/solvzie.fess-Mobile/releases/latest/download/solvzie-fess.apk";
+
 /**
- * Tautan eksternal atau unduhan yang belum tersedia dipusatkan di sini.
+ * Tautan eksternal landing page.
  * Nilai "#" menandakan tautan belum ditautkan dan akan membuka dialog informasi.
  */
 export const LANDING_LINKS = {
-  apkDownloadUrl: "#",
+  apkDownloadUrl: APP_DOWNLOAD_URL,
   privacyPolicyUrl: "#",
   contactUrl: "#",
 } as const;
