@@ -1,3 +1,4 @@
+
 <?php
 
 return [
@@ -9,8 +10,8 @@ return [
     |
     | This file is for storing the credentials for third party services such
     | as Mailgun, Postmark, AWS and more. This file provides the de facto
-    | location for this type of information, allowing packages to have
-    | a conventional file to locate the various service credentials.
+    | location for packages to have a conventional file to locate the various
+    | service credentials.
     |
     */
 
@@ -40,6 +41,7 @@ return [
         'project_id' => env('FIREBASE_PROJECT_ID'),
         'credentials' => env('FIREBASE_CREDENTIALS'),
         'credentials_json' => env('FIREBASE_CREDENTIALS_JSON'),
+        'credentials_json_base64' => env('FIREBASE_CREDENTIALS_JSON_BASE64'),
     ],
 
 ];

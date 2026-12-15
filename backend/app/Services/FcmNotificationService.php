@@ -302,22 +302,48 @@ class FcmNotificationService
     }
 
     /**
+     * Membaca kredensial Firebase dari Base64, JSON, atau file.
+     *
      * @return array{client_email: string, private_key: string, project_id?: string}|null
      */
     private function resolveServiceAccountCredentials(): ?array
     {
-        $rawJson = config('services.fcm.credentials_json');
         $decoded = null;
 
-        if (is_string($rawJson) && trim($rawJson) !== '') {
-            $decoded = json_decode($rawJson, true);
+        // Prioritas 1: JSON Base64.
+        $base64 = config('services.fcm.credentials_json_base64');
+
+        if (is_string($base64) && trim($base64) !== '') {
+            $json = base64_decode(trim($base64), true);
+
+            if ($json !== false) {
+                $decoded = json_decode($json, true);
+            }
 
             if (!is_array($decoded)) {
-                Log::error('FCM DIAG: FIREBASE_CREDENTIALS_JSON bukan JSON valid.', [
+                Log::error('FCM DIAG: Kredensial Firebase Base64 tidak valid.', [
                     'json_error' => json_last_error_msg(),
                 ]);
             }
-        } else {
+        }
+
+        // Prioritas 2: JSON biasa.
+        if (!is_array($decoded)) {
+            $rawJson = config('services.fcm.credentials_json');
+
+            if (is_string($rawJson) && trim($rawJson) !== '') {
+                $decoded = json_decode($rawJson, true);
+
+                if (!is_array($decoded)) {
+                    Log::error('FCM DIAG: FIREBASE_CREDENTIALS_JSON bukan JSON valid.', [
+                        'json_error' => json_last_error_msg(),
+                    ]);
+                }
+            }
+        }
+
+        // Prioritas 3: File kredensial.
+        if (!is_array($decoded)) {
             $path = config('services.fcm.credentials');
 
             if (is_string($path) && trim($path) !== '') {
@@ -329,15 +355,18 @@ class FcmNotificationService
                     if (is_string($content)) {
                         $decoded = json_decode($content, true);
                     }
+
+                    if (!is_array($decoded)) {
+                        Log::error('FCM DIAG: Isi file kredensial Firebase bukan JSON valid.');
+                    }
                 } else {
                     Log::error('FCM DIAG: File kredensial Firebase tidak ditemukan atau tidak dapat dibaca.');
                 }
-            } else {
-                Log::error('FCM DIAG: FIREBASE_CREDENTIALS_JSON dan FIREBASE_CREDENTIALS tidak tersedia.');
             }
         }
 
         if (!is_array($decoded)) {
+            Log::error('FCM DIAG: Kredensial Firebase tidak tersedia atau tidak valid.');
             return null;
         }
 
