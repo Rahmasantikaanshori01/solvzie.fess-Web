@@ -19,29 +19,48 @@ class FcmNotificationService
     private const ANDROID_CHANNEL_ID = 'solvzie_new_messages';
 
     /**
-     * Kirim push notification FCM ke seluruh perangkat aktif milik pemilik NGL.
-     * Gagal kirim tidak boleh menggagalkan penyimpanan pesan atau API response.
+     * Kirim push notification FCM ke perangkat aktif pemilik NGL.
      */
     public function sendNewMessageNotification(Ngl $ngl, Message $message): void
     {
+        Log::info('FCM DIAG: Proses pengiriman notifikasi dimulai.', [
+            'ngl_id' => $ngl->id,
+            'message_id' => $message->id,
+            'ngl_status' => $ngl->status,
+        ]);
+
         if (!config('services.fcm.enabled', true)) {
+            Log::warning('FCM DIAG: Pengiriman dilewati karena FCM dinonaktifkan.');
             return;
         }
 
         if ($ngl->trashed() || $ngl->status !== 'active') {
+            Log::warning('FCM DIAG: NGL tidak aktif atau sudah dihapus.', [
+                'ngl_id' => $ngl->id,
+            ]);
             return;
         }
 
         $owner = $ngl->owner;
+
         if (!$owner instanceof User) {
+            Log::warning('FCM DIAG: Pemilik NGL tidak ditemukan.', [
+                'ngl_id' => $ngl->id,
+            ]);
             return;
         }
 
         if (($owner->status ?? 'active') !== 'active') {
+            Log::warning('FCM DIAG: Akun pemilik tidak aktif.', [
+                'owner_id' => $owner->id,
+            ]);
             return;
         }
 
         if (!(bool) ($owner->notify_new_message ?? true)) {
+            Log::info('FCM DIAG: Notifikasi pesan dinonaktifkan oleh pemilik.', [
+                'owner_id' => $owner->id,
+            ]);
             return;
         }
 
@@ -51,30 +70,57 @@ class FcmNotificationService
             ->orderByDesc('last_used_at')
             ->get();
 
+        Log::info('FCM DIAG: Pemeriksaan token perangkat selesai.', [
+            'owner_id' => $owner->id,
+            'active_token_count' => $tokens->count(),
+        ]);
+
         if ($tokens->isEmpty()) {
+            Log::warning('FCM DIAG: Tidak ditemukan token perangkat aktif.', [
+                'owner_id' => $owner->id,
+            ]);
             return;
         }
 
         $credentials = $this->resolveServiceAccountCredentials();
+
         if ($credentials === null) {
+            Log::error('FCM DIAG: Kredensial Firebase tidak tersedia atau tidak valid.');
             return;
         }
 
-        $projectId = trim((string) (config('services.fcm.project_id') ?: ($credentials['project_id'] ?? '')));
+        Log::info('FCM DIAG: Kredensial Firebase berhasil dibaca.');
+
+        $projectId = trim(
+            (string) (
+                config('services.fcm.project_id')
+                ?: ($credentials['project_id'] ?? '')
+            )
+        );
+
         if ($projectId === '') {
-            Log::warning('FCM skipped: FIREBASE_PROJECT_ID tidak tersedia.');
+            Log::error('FCM DIAG: FIREBASE_PROJECT_ID tidak tersedia.');
             return;
         }
 
         $accessToken = $this->getAccessToken($credentials);
+
         if ($accessToken === null) {
+            Log::error('FCM DIAG: OAuth access token tidak berhasil diperoleh.');
             return;
         }
 
+        Log::info('FCM DIAG: OAuth access token tersedia.');
+
         $endpoint = "https://fcm.googleapis.com/v1/projects/{$projectId}/messages:send";
 
-        // Hindari pengiriman ganda ke token yang sama.
         $uniqueTokens = $tokens->unique('token_hash');
+
+        Log::info('FCM DIAG: Memulai pengiriman ke token unik.', [
+            'unique_token_count' => $uniqueTokens->count(),
+            'ngl_id' => $ngl->id,
+            'message_id' => $message->id,
+        ]);
 
         foreach ($uniqueTokens as $deviceToken) {
             $this->dispatchToSingleToken(
@@ -85,6 +131,11 @@ class FcmNotificationService
                 message: $message,
             );
         }
+
+        Log::info('FCM DIAG: Proses pengiriman seluruh token selesai.', [
+            'ngl_id' => $ngl->id,
+            'message_id' => $message->id,
+        ]);
     }
 
     private function dispatchToSingleToken(
@@ -95,6 +146,10 @@ class FcmNotificationService
         Message $message,
     ): void {
         try {
+            Log::info('FCM DIAG: Mengirim notifikasi ke perangkat.', [
+                'device_token_id' => $deviceToken->id,
+            ]);
+
             $payload = [
                 'message' => [
                     'token' => $deviceToken->fcm_token,
@@ -126,29 +181,85 @@ class FcmNotificationService
                 ->post($endpoint, $payload);
 
             if ($response->successful()) {
-                $deviceToken->forceFill(['last_used_at' => now()])->saveQuietly();
+                $deviceToken->forceFill([
+                    'last_used_at' => now(),
+                ])->saveQuietly();
+
+                Log::info('FCM DIAG: Firebase menerima permintaan pengiriman.', [
+                    'device_token_id' => $deviceToken->id,
+                    'http_status' => $response->status(),
+                    'message_id' => $message->id,
+                    'firebase_message_name' => $response->json('name'),
+                ]);
+
                 return;
             }
+
+            $errorDetails = $this->getSafeErrorDetails($response);
 
             if ($this->shouldDeactivateToken($response)) {
-                $deviceToken->forceFill(['is_active' => false])->saveQuietly();
-                Log::info('FCM token dinonaktifkan karena tidak valid/unregistered.', [
+                $deviceToken->forceFill([
+                    'is_active' => false,
+                ])->saveQuietly();
+
+                Log::warning('FCM DIAG: Token dinonaktifkan karena tidak valid.', [
                     'device_token_id' => $deviceToken->id,
-                    'status' => $response->status(),
+                    'http_status' => $response->status(),
+                    'firebase_error' => $errorDetails,
                 ]);
+
                 return;
             }
 
-            Log::warning('FCM gagal mengirim notifikasi.', [
+            Log::error('FCM DIAG: Firebase menolak pengiriman notifikasi.', [
                 'device_token_id' => $deviceToken->id,
-                'status' => $response->status(),
+                'http_status' => $response->status(),
+                'firebase_error' => $errorDetails,
             ]);
+
         } catch (Throwable $exception) {
-            Log::warning('FCM exception saat mengirim notifikasi.', [
+            Log::error('FCM DIAG: Exception saat mengirim notifikasi.', [
                 'device_token_id' => $deviceToken->id,
+                'exception_class' => get_class($exception),
                 'error' => $exception->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * Mengambil detail error Firebase tanpa mencatat token atau kredensial.
+     */
+    private function getSafeErrorDetails(Response $response): array
+    {
+        $body = $response->json();
+
+        if (!is_array($body)) {
+            return [
+                'status' => 'UNKNOWN',
+                'message' => 'Respons Firebase bukan JSON valid.',
+            ];
+        }
+
+        $error = $body['error'] ?? [];
+
+        $safeDetails = [];
+
+        foreach (($error['details'] ?? []) as $detail) {
+            if (!is_array($detail)) {
+                continue;
+            }
+
+            $safeDetails[] = [
+                'type' => $detail['@type'] ?? null,
+                'error_code' => $detail['errorCode'] ?? null,
+            ];
+        }
+
+        return [
+            'status' => $error['status'] ?? null,
+            'message' => $error['message'] ?? null,
+            'details' => $safeDetails,
+        ];
     }
 
     private function shouldDeactivateToken(Response $response): bool
@@ -163,22 +274,31 @@ class FcmNotificationService
 
         $body = $response->json();
         $status = (string) ($body['error']['status'] ?? '');
+
         if ($status === 'NOT_FOUND') {
             return true;
         }
 
         $details = $body['error']['details'] ?? [];
+
         if (is_array($details)) {
             foreach ($details as $detail) {
                 $errorCode = (string) ($detail['errorCode'] ?? '');
+
                 if (in_array($errorCode, ['UNREGISTERED', 'SENDER_ID_MISMATCH'], true)) {
                     return true;
                 }
             }
         }
 
-        $errorMessage = mb_strtolower((string) ($body['error']['message'] ?? ''));
-        return str_contains($errorMessage, 'registration token is not a valid fcm registration token');
+        $errorMessage = mb_strtolower(
+            (string) ($body['error']['message'] ?? '')
+        );
+
+        return str_contains(
+            $errorMessage,
+            'registration token is not a valid fcm registration token'
+        );
     }
 
     /**
@@ -191,16 +311,29 @@ class FcmNotificationService
 
         if (is_string($rawJson) && trim($rawJson) !== '') {
             $decoded = json_decode($rawJson, true);
+
+            if (!is_array($decoded)) {
+                Log::error('FCM DIAG: FIREBASE_CREDENTIALS_JSON bukan JSON valid.', [
+                    'json_error' => json_last_error_msg(),
+                ]);
+            }
         } else {
             $path = config('services.fcm.credentials');
+
             if (is_string($path) && trim($path) !== '') {
                 $resolvedPath = $this->resolveCredentialPath($path);
+
                 if (is_file($resolvedPath) && is_readable($resolvedPath)) {
                     $content = file_get_contents($resolvedPath);
+
                     if (is_string($content)) {
                         $decoded = json_decode($content, true);
                     }
+                } else {
+                    Log::error('FCM DIAG: File kredensial Firebase tidak ditemukan atau tidak dapat dibaca.');
                 }
+            } else {
+                Log::error('FCM DIAG: FIREBASE_CREDENTIALS_JSON dan FIREBASE_CREDENTIALS tidak tersedia.');
             }
         }
 
@@ -212,11 +345,10 @@ class FcmNotificationService
         $privateKey = (string) ($decoded['private_key'] ?? '');
 
         if ($clientEmail === '' || trim($privateKey) === '') {
-            Log::warning('FCM credentials tidak lengkap (client_email / private_key kosong).');
+            Log::error('FCM DIAG: Kredensial tidak lengkap (client_email/private_key).');
             return null;
         }
 
-        // Tangani newline escape "\n" ketika JSON disimpan dalam satu baris env.
         $decoded['private_key'] = str_replace('\n', "\n", $privateKey);
 
         return $decoded;
@@ -225,6 +357,7 @@ class FcmNotificationService
     private function resolveCredentialPath(string $path): string
     {
         $trimmed = trim($path);
+
         if (
             str_starts_with($trimmed, '/')
             || preg_match('/^[A-Za-z]:[\\\\\\/]/', $trimmed) === 1
@@ -243,12 +376,21 @@ class FcmNotificationService
         $cacheKey = 'fcm_oauth_access_token_' . sha1($credentials['client_email']);
 
         $cached = Cache::get($cacheKey);
+
         if (is_string($cached) && $cached !== '') {
+            Log::info('FCM DIAG: OAuth access token menggunakan cache.');
             return $cached;
         }
 
-        $jwt = $this->createSignedJwt($credentials['client_email'], $credentials['private_key']);
+        Log::info('FCM DIAG: Meminta OAuth access token baru.');
+
+        $jwt = $this->createSignedJwt(
+            $credentials['client_email'],
+            $credentials['private_key']
+        );
+
         if ($jwt === null) {
+            Log::error('FCM DIAG: Pembuatan signed JWT gagal.');
             return null;
         }
 
@@ -262,36 +404,58 @@ class FcmNotificationService
                 ]);
 
             if (!$response->successful()) {
-                Log::warning('FCM gagal mengambil OAuth access token.', [
-                    'status' => $response->status(),
+                Log::error('FCM DIAG: Google OAuth menolak permintaan.', [
+                    'http_status' => $response->status(),
+                    'oauth_error' => $response->json('error'),
+                    'oauth_description' => $response->json('error_description'),
                 ]);
+
                 return null;
             }
 
             $token = (string) ($response->json('access_token') ?? '');
+
             if ($token === '') {
+                Log::error('FCM DIAG: OAuth berhasil tetapi access token kosong.');
                 return null;
             }
 
-            $expiresIn = max(300, (int) ($response->json('expires_in') ?? 3600));
-            Cache::put($cacheKey, $token, now()->addSeconds($expiresIn - 120));
+            $expiresIn = max(
+                300,
+                (int) ($response->json('expires_in') ?? 3600)
+            );
+
+            Cache::put(
+                $cacheKey,
+                $token,
+                now()->addSeconds($expiresIn - 120)
+            );
+
+            Log::info('FCM DIAG: OAuth access token berhasil diperoleh.');
 
             return $token;
+
         } catch (Throwable $exception) {
-            Log::warning('FCM OAuth token request exception.', [
+            Log::error('FCM DIAG: Exception saat meminta OAuth token.', [
+                'exception_class' => get_class($exception),
                 'error' => $exception->getMessage(),
             ]);
+
             return null;
         }
     }
 
-    private function createSignedJwt(string $clientEmail, string $privateKey): ?string
-    {
+    private function createSignedJwt(
+        string $clientEmail,
+        string $privateKey
+    ): ?string {
         $now = time();
+
         $header = $this->base64UrlEncode((string) json_encode([
             'alg' => 'RS256',
             'typ' => 'JWT',
         ]));
+
         $claims = $this->base64UrlEncode((string) json_encode([
             'iss' => $clientEmail,
             'scope' => self::FCM_SCOPE,
@@ -302,9 +466,16 @@ class FcmNotificationService
 
         $unsigned = "{$header}.{$claims}";
         $signature = '';
-        $signed = @openssl_sign($unsigned, $signature, $privateKey, OPENSSL_ALGO_SHA256);
+
+        $signed = @openssl_sign(
+            $unsigned,
+            $signature,
+            $privateKey,
+            OPENSSL_ALGO_SHA256
+        );
+
         if (!$signed) {
-            Log::warning('FCM gagal menandatangani JWT dengan private key.');
+            Log::error('FCM DIAG: Gagal menandatangani JWT dengan private key.');
             return null;
         }
 
@@ -313,7 +484,9 @@ class FcmNotificationService
 
     private function base64UrlEncode(string $value): string
     {
-        return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
+        return rtrim(
+            strtr(base64_encode($value), '+/', '-_'),
+            '='
+        );
     }
 }
-
