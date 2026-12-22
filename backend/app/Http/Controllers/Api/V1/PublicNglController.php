@@ -6,13 +6,19 @@ use App\Http\Controllers\Controller;
 use App\Models\Message;
 use App\Models\Ngl;
 use App\Models\UserActivity;
+use App\Services\FcmNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Throwable;
 
 class PublicNglController extends Controller
 {
+    public function __construct(
+        private readonly FcmNotificationService $fcmNotificationService,
+    ) {
+    }
     public function show(Request $request, string $slug): JsonResponse
     {
         $normalized = $this->normalizeSlug($slug);
@@ -132,6 +138,12 @@ class PublicNglController extends Controller
 
             return $message;
         });
+
+        try {
+            $this->fcmNotificationService->sendNewMessageNotification($ngl, $message);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
 
         return response()->json([
             'message' => 'Pesan berhasil dikirim!',

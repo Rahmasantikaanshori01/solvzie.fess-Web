@@ -28,6 +28,8 @@ class Ngl extends Model
         'background_type',
         'gradient_key',
         'design_image_path',
+        'design_image_url',
+        'design_image_public_id',
         'bubble_position',
     ];
 
@@ -63,11 +65,16 @@ class Ngl extends Model
 
     public function resolveDesignImageUrl(?string $hostBase = null): ?string
     {
+        if ($this->design_image_url) {
+            return $this->design_image_url;
+        }
+
         if (!$this->design_image_path) {
             return null;
         }
 
         $relative = ltrim($this->design_image_path, '/');
+
         if ($hostBase !== null && $hostBase !== '') {
             return rtrim($hostBase, '/') . '/storage/' . $relative;
         }
@@ -96,6 +103,7 @@ class Ngl extends Model
     public function scopeSearchTerm(Builder $query, ?string $search): Builder
     {
         $trimmed = $search !== null ? trim($search) : '';
+
         if ($trimmed === '') {
             return $query;
         }

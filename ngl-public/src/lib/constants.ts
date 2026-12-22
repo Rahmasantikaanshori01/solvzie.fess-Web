@@ -1,7 +1,9 @@
 /**
- * Placeholder URL for the "Download aplikasi" button on the sent confirmation screen.
- * Replace this constant when the mobile app store listing or landing page URL is ready.
+ * Official Android APK direct download URL from GitHub Releases.
  */
-export const DOWNLOAD_APP_URL = "https://solvzie.fess/download";
+export const APP_DOWNLOAD_URL =
+  "https://github.com/Rahmasantikaanshori01/solvzie.fess-Mobile/releases/latest/download/solvzie-fess.apk";
+
+export const DOWNLOAD_APP_URL = APP_DOWNLOAD_URL;
 
 export const MAX_MESSAGE_LENGTH = 200;

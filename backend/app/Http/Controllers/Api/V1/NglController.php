@@ -7,12 +7,15 @@ use App\Http\Resources\Api\V1\UserNglResource;
 use App\Models\Ngl;
 use App\Models\User;
 use App\Models\UserActivity;
+use Cloudinary\Cloudinary;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Throwable;
 
 class NglController extends Controller
 {
@@ -62,7 +65,10 @@ class NglController extends Controller
             ]);
         }
 
-        if ($this->isSlugReservedOrTaken($slug, $excludeId !== null ? (int) $excludeId : null)) {
+        if ($this->isSlugReservedOrTaken(
+            $slug,
+            $excludeId !== null ? (int) $excludeId : null
+        )) {
             return response()->json([
                 'data' => [
                     'slug' => $slug,
@@ -86,12 +92,15 @@ class NglController extends Controller
         $user = $request->user();
 
         $input = $request->all();
+
         if (!isset($input['title']) && isset($input['name'])) {
             $input['title'] = $input['name'];
         }
+
         if (isset($input['type']) && is_string($input['type'])) {
             $input['type'] = mb_strtolower(trim($input['type']));
         }
+
         if (isset($input['slug']) && is_string($input['slug'])) {
             $input['slug'] = mb_strtolower(trim($input['slug']));
         }
@@ -136,48 +145,88 @@ class NglController extends Controller
         }
 
         $backgroundType = (string) ($validated['background_type'] ?? 'gradient');
-        $imagePath = null;
+
+        $imageUrl = null;
+        $imagePublicId = null;
+
         if ($request->hasFile('design_image')) {
-            $file = $request->file('design_image');
-            $ext = $file->getClientOriginalExtension() ?: 'jpg';
-            $filename = sprintf('ngl_%d_%d.%s', $user->id, now()->getTimestampMs(), $ext);
-            $imagePath = $file->storeAs('ngl-designs', $filename, 'public');
-            $backgroundType = 'photo';
+            try {
+                $uploaded = $this->uploadDesignImage(
+                    $request->file('design_image')
+                );
+
+                $imageUrl = $uploaded['url'];
+                $imagePublicId = $uploaded['public_id'];
+                $backgroundType = 'photo';
+            } catch (Throwable $exception) {
+                report($exception);
+
+                return response()->json([
+                    'message' => 'Gagal mengunggah gambar desain ke Cloudinary.',
+                ], 502);
+            }
         } elseif ($backgroundType === 'photo') {
             return response()->json([
                 'message' => 'Gambar template wajib diunggah jika memilih tipe foto.',
-                'errors' => ['design_image' => ['Gambar template wajib diunggah.']],
+                'errors' => [
+                    'design_image' => ['Gambar template wajib diunggah.'],
+                ],
             ], 422);
         }
 
-        $ngl = DB::transaction(function () use ($user, $validated, $slug, $backgroundType, $imagePath): Ngl {
-            $ngl = Ngl::create([
-                'user_id' => $user->id,
-                'title' => trim((string) $validated['title']),
-                'type' => (string) ($validated['type'] ?? 'menfess'),
-                'status' => 'active',
-                'description' => isset($validated['description']) ? trim((string) $validated['description']) : null,
-                'slug' => $slug,
-                'background_type' => $backgroundType,
-                'gradient_key' => (string) ($validated['gradient_key'] ?? 'candySunset'),
-                'design_image_path' => $imagePath,
-                'bubble_position' => (string) ($validated['bubble_position'] ?? 'tengah'),
-            ]);
+        try {
+            $ngl = DB::transaction(function () use (
+                $user,
+                $validated,
+                $slug,
+                $backgroundType,
+                $imageUrl,
+                $imagePublicId
+            ): Ngl {
+                $ngl = Ngl::create([
+                    'user_id' => $user->id,
+                    'title' => trim((string) $validated['title']),
+                    'type' => (string) ($validated['type'] ?? 'menfess'),
+                    'status' => 'active',
+                    'description' => isset($validated['description'])
+                        ? trim((string) $validated['description'])
+                        : null,
+                    'slug' => $slug,
+                    'background_type' => $backgroundType,
+                    'gradient_key' => (string) ($validated['gradient_key'] ?? 'candySunset'),
+                    'design_image_path' => null,
+                    'design_image_url' => $imageUrl,
+                    'design_image_public_id' => $imagePublicId,
+                    'bubble_position' => (string) ($validated['bubble_position'] ?? 'tengah'),
+                ]);
 
-            UserActivity::create([
-                'user_id' => $user->id,
-                'ngl_id' => $ngl->id,
-                'kind' => 'linkCreated',
-                'title' => 'Link NGL dibuat',
-                'subtitle' => $ngl->title,
-            ]);
+                UserActivity::create([
+                    'user_id' => $user->id,
+                    'ngl_id' => $ngl->id,
+                    'kind' => 'linkCreated',
+                    'title' => 'Link NGL dibuat',
+                    'subtitle' => $ngl->title,
+                ]);
 
-            return $ngl;
-        });
+                return $ngl;
+            });
+        } catch (Throwable $exception) {
+            if ($imagePublicId) {
+                $this->deleteCloudinaryImage($imagePublicId);
+            }
+
+            report($exception);
+
+            return response()->json([
+                'message' => 'Gagal menyimpan data NGL.',
+            ], 500);
+        }
 
         $ngl->loadCount([
             'messages',
-            'messages as new_messages_count' => fn ($q) => $q->where('is_read', false)->where('is_archived', false),
+            'messages as new_messages_count' => fn ($q) => $q
+                ->where('is_read', false)
+                ->where('is_archived', false),
         ]);
 
         return response()->json([
@@ -189,8 +238,11 @@ class NglController extends Controller
     public function show(Request $request, string $id): JsonResponse
     {
         $ngl = $this->findOwnedNgl($request->user(), $id);
+
         if (!$ngl) {
-            return response()->json(['message' => 'NGL tidak ditemukan.'], 404);
+            return response()->json([
+                'message' => 'NGL tidak ditemukan.',
+            ], 404);
         }
 
         return response()->json([
@@ -202,17 +254,23 @@ class NglController extends Controller
     public function update(Request $request, string $id): JsonResponse
     {
         $ngl = $this->findOwnedNgl($request->user(), $id);
+
         if (!$ngl) {
-            return response()->json(['message' => 'NGL tidak ditemukan.'], 404);
+            return response()->json([
+                'message' => 'NGL tidak ditemukan.',
+            ], 404);
         }
 
         $input = $request->all();
+
         if (!isset($input['title']) && isset($input['name'])) {
             $input['title'] = $input['name'];
         }
+
         if (isset($input['type']) && is_string($input['type'])) {
             $input['type'] = mb_strtolower(trim($input['type']));
         }
+
         if (isset($input['slug']) && is_string($input['slug'])) {
             $input['slug'] = mb_strtolower(trim($input['slug']));
         }
@@ -243,21 +301,25 @@ class NglController extends Controller
 
         if (isset($validated['slug'])) {
             $newSlug = (string) $validated['slug'];
+
             if ($this->isSlugReservedOrTaken($newSlug, (int) $ngl->id)) {
                 return response()->json([
                     'message' => 'Link sudah dipakai',
                     'errors' => ['slug' => ['Link sudah dipakai']],
                 ], 422);
             }
+
             $ngl->slug = $newSlug;
         }
 
         if (isset($validated['title'])) {
             $ngl->title = trim((string) $validated['title']);
         }
+
         if (isset($validated['type'])) {
             $ngl->type = (string) $validated['type'];
         }
+
         if (array_key_exists('description', $validated)) {
             $ngl->description = $validated['description'] !== null
                 ? trim((string) $validated['description'])
@@ -276,9 +338,13 @@ class NglController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+
         $ngl = $this->findOwnedNgl($user, $id);
+
         if (!$ngl) {
-            return response()->json(['message' => 'NGL tidak ditemukan.'], 404);
+            return response()->json([
+                'message' => 'NGL tidak ditemukan.',
+            ], 404);
         }
 
         $validator = Validator::make(
@@ -310,37 +376,100 @@ class NglController extends Controller
         if (isset($validated['gradient_key'])) {
             $ngl->gradient_key = (string) $validated['gradient_key'];
         }
+
         if (isset($validated['bubble_position'])) {
             $ngl->bubble_position = (string) $validated['bubble_position'];
         }
 
+        $oldPublicId = $ngl->design_image_public_id;
+        $oldLocalPath = $ngl->design_image_path;
+
         if ($bgType === 'gradient') {
-            if ($ngl->design_image_path) {
-                Storage::disk('public')->delete($ngl->design_image_path);
-                $ngl->design_image_path = null;
-            }
             $ngl->background_type = 'gradient';
+            $ngl->design_image_path = null;
+            $ngl->design_image_url = null;
+            $ngl->design_image_public_id = null;
+
+            try {
+                $ngl->save();
+            } catch (Throwable $exception) {
+                report($exception);
+
+                return response()->json([
+                    'message' => 'Gagal memperbarui desain NGL.',
+                ], 500);
+            }
+
+            if ($oldPublicId) {
+                $this->deleteCloudinaryImage($oldPublicId);
+            }
+
+            if ($oldLocalPath) {
+                Storage::disk('public')->delete($oldLocalPath);
+            }
         } else {
             if ($request->hasFile('design_image')) {
-                $file = $request->file('design_image');
-                $ext = $file->getClientOriginalExtension() ?: 'jpg';
-                $filename = sprintf('ngl_%d_%d.%s', $user->id, now()->getTimestampMs(), $ext);
-                $newPath = $file->storeAs('ngl-designs', $filename, 'public');
+                try {
+                    $uploaded = $this->uploadDesignImage(
+                        $request->file('design_image')
+                    );
+                } catch (Throwable $exception) {
+                    report($exception);
 
-                if ($ngl->design_image_path && $ngl->design_image_path !== $newPath) {
-                    Storage::disk('public')->delete($ngl->design_image_path);
+                    return response()->json([
+                        'message' => 'Gagal mengunggah gambar desain ke Cloudinary.',
+                    ], 502);
                 }
-                $ngl->design_image_path = $newPath;
-            } elseif (!$ngl->design_image_path) {
-                return response()->json([
-                    'message' => 'Gambar template wajib diunggah jika memilih tipe foto.',
-                    'errors' => ['design_image' => ['Gambar template wajib diunggah.']],
-                ], 422);
-            }
-            $ngl->background_type = 'photo';
-        }
 
-        $ngl->save();
+                $ngl->background_type = 'photo';
+                $ngl->design_image_path = null;
+                $ngl->design_image_url = $uploaded['url'];
+                $ngl->design_image_public_id = $uploaded['public_id'];
+
+                try {
+                    $ngl->save();
+                } catch (Throwable $exception) {
+                    $this->deleteCloudinaryImage($uploaded['public_id']);
+                    report($exception);
+
+                    return response()->json([
+                        'message' => 'Gagal menyimpan perubahan desain NGL.',
+                    ], 500);
+                }
+
+                if (
+                    $oldPublicId &&
+                    $oldPublicId !== $uploaded['public_id']
+                ) {
+                    $this->deleteCloudinaryImage($oldPublicId);
+                }
+
+                if ($oldLocalPath) {
+                    Storage::disk('public')->delete($oldLocalPath);
+                }
+            } else {
+                if (!$ngl->design_image_url && !$ngl->design_image_path) {
+                    return response()->json([
+                        'message' => 'Gambar template wajib diunggah jika memilih tipe foto.',
+                        'errors' => [
+                            'design_image' => ['Gambar template wajib diunggah.'],
+                        ],
+                    ], 422);
+                }
+
+                $ngl->background_type = 'photo';
+
+                try {
+                    $ngl->save();
+                } catch (Throwable $exception) {
+                    report($exception);
+
+                    return response()->json([
+                        'message' => 'Gagal memperbarui desain NGL.',
+                    ], 500);
+                }
+            }
+        }
 
         return response()->json([
             'message' => 'Desain diperbarui',
@@ -351,13 +480,19 @@ class NglController extends Controller
     public function toggleStatus(Request $request, string $id): JsonResponse
     {
         $ngl = $this->findOwnedNgl($request->user(), $id);
+
         if (!$ngl) {
-            return response()->json(['message' => 'NGL tidak ditemukan.'], 404);
+            return response()->json([
+                'message' => 'NGL tidak ditemukan.',
+            ], 404);
         }
 
         if ($request->has('active')) {
             $ngl->status = $request->boolean('active') ? 'active' : 'inactive';
-        } elseif ($request->has('status') && in_array($request->input('status'), ['active', 'inactive'], true)) {
+        } elseif (
+            $request->has('status') &&
+            in_array($request->input('status'), ['active', 'inactive'], true)
+        ) {
             $ngl->status = (string) $request->input('status');
         } else {
             $ngl->status = $ngl->status === 'active' ? 'inactive' : 'active';
@@ -366,7 +501,9 @@ class NglController extends Controller
         $ngl->save();
 
         return response()->json([
-            'message' => $ngl->status === 'active' ? 'NGL diaktifkan.' : 'NGL dinonaktifkan.',
+            'message' => $ngl->status === 'active'
+                ? 'NGL diaktifkan.'
+                : 'NGL dinonaktifkan.',
             'data' => UserNglResource::make($ngl)->resolve($request),
         ]);
     }
@@ -375,9 +512,13 @@ class NglController extends Controller
     {
         /** @var User $user */
         $user = $request->user();
+
         $ngl = $this->findOwnedNgl($user, $id);
+
         if (!$ngl) {
-            return response()->json(['message' => 'NGL tidak ditemukan.'], 404);
+            return response()->json([
+                'message' => 'NGL tidak ditemukan.',
+            ], 404);
         }
 
         UserActivity::create([
@@ -396,11 +537,14 @@ class NglController extends Controller
     public function destroy(Request $request, string $id): JsonResponse
     {
         $ngl = $this->findOwnedNgl($request->user(), $id);
+
         if (!$ngl) {
-            return response()->json(['message' => 'NGL tidak ditemukan.'], 404);
+            return response()->json([
+                'message' => 'NGL tidak ditemukan.',
+            ], 404);
         }
 
-        // Soft delete preserves the NGL row so all existing messages remain intact in Inbox & Archive.
+        // Soft delete preserves the NGL row and existing messages.
         DB::transaction(function () use ($ngl): void {
             $ngl->status = 'inactive';
             $ngl->save();
@@ -409,6 +553,70 @@ class NglController extends Controller
 
         return response()->json([
             'message' => 'NGL berhasil dihapus. Riwayat pesan tetap tersimpan.',
+        ]);
+    }
+
+    private function uploadDesignImage(UploadedFile $file): array
+    {
+        $cloudinary = $this->cloudinaryClient();
+
+        $result = $cloudinary->uploadApi()->upload(
+            $file->getRealPath(),
+            [
+                'folder' => 'solvzie/ngl-designs',
+                'public_id' => 'ngl_' . now()->timestamp . '_' . bin2hex(random_bytes(4)),
+                'overwrite' => false,
+                'resource_type' => 'image',
+            ],
+        );
+
+        $url = $result['secure_url'] ?? null;
+        $publicId = $result['public_id'] ?? null;
+
+        if (!$url || !$publicId) {
+            throw new \RuntimeException(
+                'Cloudinary tidak memberikan URL gambar yang valid.'
+            );
+        }
+
+        return [
+            'url' => $url,
+            'public_id' => $publicId,
+        ];
+    }
+
+    private function deleteCloudinaryImage(?string $publicId): void
+    {
+        if (!$publicId) {
+            return;
+        }
+
+        try {
+            $cloudinary = $this->cloudinaryClient();
+            $cloudinary->uploadApi()->destroy($publicId);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    private function cloudinaryClient(): Cloudinary
+    {
+        $cloudName = config('cloudinary.cloud_name');
+        $apiKey = config('cloudinary.api_key');
+        $apiSecret = config('cloudinary.api_secret');
+
+        if (!$cloudName || !$apiKey || !$apiSecret) {
+            throw new \RuntimeException(
+                'Konfigurasi Cloudinary belum tersedia.'
+            );
+        }
+
+        return new Cloudinary([
+            'cloud' => [
+                'cloud_name' => $cloudName,
+                'api_key' => $apiKey,
+                'api_secret' => $apiSecret,
+            ],
         ]);
     }
 
@@ -429,16 +637,22 @@ class NglController extends Controller
             ->first();
     }
 
-    private function isSlugReservedOrTaken(string $slug, ?int $excludeNglId = null): bool
-    {
+    private function isSlugReservedOrTaken(
+        string $slug,
+        ?int $excludeNglId = null
+    ): bool {
         $normalized = mb_strtolower(trim($slug));
+
         if (in_array($normalized, self::RESERVED_SLUGS, true)) {
             return true;
         }
 
         return Ngl::withTrashed()
             ->whereRaw('LOWER(slug) = ?', [$normalized])
-            ->when($excludeNglId !== null, fn ($q) => $q->where('id', '!=', $excludeNglId))
+            ->when(
+                $excludeNglId !== null,
+                fn ($q) => $q->where('id', '!=', $excludeNglId)
+            )
             ->exists();
     }
 }
