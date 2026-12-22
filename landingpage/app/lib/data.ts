@@ -1,9 +1,10 @@
 import type { IconName } from "@/app/components/Icons";
 
 export const NAV_LINKS = [
-  { label: "Fitur", href: "#fitur" },
-  { label: "Cara kerja", href: "#cara-kerja" },
-  { label: "Instal", href: "#instal" },
+  { label: "Features", href: "#fitur" },
+  { label: "How it works", href: "#cara-kerja" },
+  { label: "Pricing", href: "#harga" },
+  { label: "Install", href: "#instal" },
   { label: "FAQ", href: "#faq" },
 ] as const;
 
@@ -71,6 +72,29 @@ export const INSTALL_STEPS = [
     title: "Ketuk Instal lalu buka",
     text: "Selesaikan instalasi, buka aplikasinya, dan mulai buat link-mu.",
   },
+] as const;
+
+export const PRICING_PLANS = [
+  { title: "FREE", price: "Rp0", days: 0, color: "icon-pink" },
+  { title: "WEEK", price: "Rp10.000", days: 7, color: "icon-mint" },
+  { title: "MONTH", price: "Rp35.000", days: 30, color: "icon-purple" },
+] as const;
+
+export type PricingPlan = (typeof PRICING_PLANS)[number];
+export type PaidPlanTitle = "WEEK" | "MONTH";
+
+export const FREE_BENEFITS = [
+  "Terima pesan anonim",
+  "Hingga 2 link NGL",
+  "5 template foto per link",
+  "Inbox dan arsip",
+] as const;
+
+export const PREMIUM_BENEFITS = [
+  "Truth or Dare",
+  "Template Eksklusif",
+  "Bubble Story Eksklusif",
+  "Request Lagu",
 ] as const;
 
 export const FAQS = [

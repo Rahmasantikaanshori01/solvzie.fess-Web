@@ -5,13 +5,15 @@ import { LANDING_LINKS, hasExternalUrl, type NoticeKind } from "@/app/lib/config
 
 export function Footer({
   onOpenNotice,
+  basePath = "",
 }: {
   onOpenNotice: (kind: NoticeKind) => void;
+  basePath?: string;
 }) {
   return (
     <footer className="footer dark-section">
       <div className="page-width footer-inner">
-        <a className="footer-brand" href="#beranda">
+        <a className="footer-brand" href={`${basePath}#beranda`}>
           <Image
             src="/images/logo.jpeg"
             alt="Logo kucing solvzie.fess"

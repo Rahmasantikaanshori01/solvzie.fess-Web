@@ -8,6 +8,7 @@ import { HeroSection } from "@/app/components/HeroSection";
 import { InstallSection } from "@/app/components/InstallSection";
 import { Navbar } from "@/app/components/Navbar";
 import { NoticeDialog } from "@/app/components/NoticeDialog";
+import { PricingSection } from "@/app/components/PricingSection";
 import type { NoticeKind } from "@/app/lib/config";
 
 export function LandingPageClient({
@@ -29,6 +30,7 @@ export function LandingPageClient({
         {tickerSlot}
         {featuresSlot}
         {howItWorksSlot}
+        <PricingSection />
         <InstallSection onDownloadUnavailable={() => setNotice("download")} />
         <FaqSection />
         <ClosingSection onDownloadUnavailable={() => setNotice("download")} />
