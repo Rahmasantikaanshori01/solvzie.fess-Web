@@ -20,7 +20,16 @@ export type AdminIconName =
   | "lock"
   | "chevronLeft"
   | "chevronRight"
-  | "power";
+  | "power"
+  | "crown"
+  | "bag"
+  | "checkCircle"
+  | "xCircle"
+  | "coin"
+  | "card"
+  | "bank"
+  | "qris"
+  | "arrowLeft";
 
 const ICON_PATHS: Record<AdminIconName, ReactNode> = {
   dashboard: (
@@ -131,6 +140,57 @@ const ICON_PATHS: Record<AdminIconName, ReactNode> = {
       <path d="M18.36 6.64a9 9 0 1 1-12.73 0" />
     </>
   ),
+  crown: (
+    <>
+      <path d="M3 18h18l-1.5-10.5-4.5 4L12 5l-3 6.5-4.5-4L3 18Z" />
+      <path d="M5 21h14" />
+    </>
+  ),
+  bag: (
+    <>
+      <path d="M6 8h12l1 12H5L6 8Z" />
+      <path d="M9 8V6a3 3 0 0 1 6 0v2" />
+    </>
+  ),
+  checkCircle: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m8.5 12.5 2.3 2.3 4.7-5.1" />
+    </>
+  ),
+  xCircle: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m9 9 6 6M15 9l-6 6" />
+    </>
+  ),
+  coin: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M14.5 9.5a2.5 2.5 0 0 0-2.5-1.5c-1.4 0-2.5.8-2.5 2s1.1 1.7 2.5 2 2.5.8 2.5 2-1.1 2-2.5 2a2.5 2.5 0 0 1-2.5-1.5M12 6.5V8m0 8v1.5" />
+    </>
+  ),
+  card: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2.5" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
+  bank: (
+    <>
+      <path d="M3 9.5 12 4l9 5.5H3Z" />
+      <path d="M5 10v7M9.5 10v7M14.5 10v7M19 10v7M3 20h18" />
+    </>
+  ),
+  qris: (
+    <>
+      <rect x="3" y="3" width="6" height="6" rx="1" />
+      <rect x="15" y="3" width="6" height="6" rx="1" />
+      <rect x="3" y="15" width="6" height="6" rx="1" />
+      <path d="M15 15h3v3h3v3h-6v-6Zm6-3v2m-9-2h-2" />
+    </>
+  ),
+  arrowLeft: <path d="M19 12H5m6 6-6-6 6-6" />,
 };
 
 export function AdminIcon({

@@ -56,7 +56,7 @@ function normalizeAdminProfile(raw: unknown): AdminProfile {
   };
 }
 
-async function getCsrfToken(): Promise<string> {
+export async function getCsrfToken(): Promise<string> {
   let response: Response;
 
   try {

@@ -6,6 +6,7 @@ import type {
   UsersListResponse,
   UsersPagination,
 } from "@/lib/types/users";
+import { getCsrfToken, setCachedAdmin } from "@/lib/services/auth";
 import { getAuthHeaders } from "@/lib/utils/api";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
@@ -250,15 +251,25 @@ export async function updateAdminUserStatus(
   id: string,
   status: UserStatus,
 ): Promise<AdminUser> {
+  const csrfToken = await getCsrfToken();
+
   const response = await fetch(
     buildUrl(`/api/admin/users/${encodeURIComponent(id)}/status`),
     {
       method: "PATCH",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      headers: getAuthHeaders({
+        "Content-Type": "application/json",
+        "X-CSRF-TOKEN": csrfToken,
+      }),
       credentials: "include",
       body: JSON.stringify({ status }),
     },
   );
+
+  if (response.status === 401) {
+    setCachedAdmin(null);
+    throw new Error("Sesi admin telah berakhir. Silakan login kembali.");
+  }
 
   if (!response.ok) {
     throw new Error(await parseErrorMessage(response));

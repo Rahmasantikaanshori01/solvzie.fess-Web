@@ -7,6 +7,7 @@ import type {
   NglsListResponse,
   NglsPagination,
 } from "@/lib/types/ngls";
+import { getCsrfToken, setCachedAdmin } from "@/lib/services/auth";
 import {
   buildApiUrl,
   getAuthHeaders,
@@ -243,15 +244,25 @@ export async function updateAdminNglStatus(
   id: string,
   status: NglStatus,
 ): Promise<AdminNgl> {
+  const csrfToken = await getCsrfToken();
+
   const response = await fetch(
     buildApiUrl(`/api/admin/ngls/${encodeURIComponent(id)}/status`),
     {
       method: "PATCH",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      headers: getAuthHeaders({
+        "Content-Type": "application/json",
+        "X-CSRF-TOKEN": csrfToken,
+      }),
       credentials: "include",
       body: JSON.stringify({ status }),
     },
   );
+
+  if (response.status === 401) {
+    setCachedAdmin(null);
+    throw new Error("Sesi admin telah berakhir. Silakan login kembali.");
+  }
 
   if (!response.ok) {
     throw new Error(await parseApiErrorMessage(response));

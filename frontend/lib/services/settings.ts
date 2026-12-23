@@ -2,6 +2,7 @@ import type {
   PlatformSettings,
   UpdatePlatformSettingsPayload,
 } from "@/lib/types/settings";
+import { getCsrfToken, setCachedAdmin } from "@/lib/services/auth";
 import {
   buildApiUrl,
   getAuthHeaders,
@@ -87,6 +88,11 @@ export async function getPlatformSettings(
     );
   }
 
+  if (response.status === 401) {
+    setCachedAdmin(null);
+    throw new Error("Sesi admin telah berakhir. Silakan login kembali.");
+  }
+
   if (!response.ok) {
     throw new Error(await parseApiErrorMessage(response));
   }
@@ -102,11 +108,16 @@ export async function getPlatformSettings(
 export async function updatePlatformSettings(
   input: UpdatePlatformSettingsPayload,
 ): Promise<PlatformSettings> {
+  const csrfToken = await getCsrfToken();
+
   let response: Response;
   try {
     response = await fetch(buildApiUrl("/api/admin/settings"), {
       method: "PUT",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      headers: getAuthHeaders({
+        "Content-Type": "application/json",
+        "X-CSRF-TOKEN": csrfToken,
+      }),
       credentials: "include",
       body: JSON.stringify({
         app_name: input.appName.trim(),
@@ -118,6 +129,11 @@ export async function updatePlatformSettings(
     throw new Error(
       "Tidak dapat terhubung ke server API. Perubahan belum disimpan.",
     );
+  }
+
+  if (response.status === 401) {
+    setCachedAdmin(null);
+    throw new Error("Sesi admin telah berakhir. Silakan login kembali.");
   }
 
   if (!response.ok) {

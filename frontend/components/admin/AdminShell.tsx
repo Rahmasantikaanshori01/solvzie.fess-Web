@@ -30,6 +30,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Users", href: "/users", icon: "users" },
   { label: "NGL Management", href: "/ngl", icon: "ngl" },
   { label: "Messages", href: "/messages", icon: "messages" },
+  { label: "Premium Orders", href: "/premium-orders", icon: "crown" },
   { label: "Activity Log", href: "/activity-log", icon: "activity" },
   { label: "Settings", href: "/settings", icon: "settings" },
 ];

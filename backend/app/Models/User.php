@@ -3,6 +3,7 @@ namespace App\Models;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Storage;
@@ -65,6 +66,22 @@ class User extends Authenticatable
     public function deviceTokens(): HasMany
     {
         return $this->hasMany(UserDeviceToken::class, 'user_id');
+    }
+
+    /**
+     * @return HasMany<PremiumOrder, $this>
+     */
+    public function premiumOrders(): HasMany
+    {
+        return $this->hasMany(PremiumOrder::class, 'user_id');
+    }
+
+    /**
+     * @return HasOne<UserMembership, $this>
+     */
+    public function membership(): HasOne
+    {
+        return $this->hasOne(UserMembership::class, 'user_id');
     }
     public function resolveAvatarUrl(?string $hostBase = null): ?string
     {

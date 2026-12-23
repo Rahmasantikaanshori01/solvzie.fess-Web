@@ -3,8 +3,10 @@
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\DashboardController;
 use App\Http\Controllers\Api\V1\DeviceTokenController;
+use App\Http\Controllers\Api\V1\MembershipController;
 use App\Http\Controllers\Api\V1\MessageController;
 use App\Http\Controllers\Api\V1\NglController;
+use App\Http\Controllers\Api\V1\PremiumOrderController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\PublicNglController;
 use Illuminate\Support\Facades\Route;
@@ -73,5 +75,13 @@ Route::prefix('v1')->group(function () {
         Route::patch('/messages/{id}/restore', [MessageController::class, 'restore']);
         Route::get('/messages/{id}/story', [MessageController::class, 'storyData']);
         Route::post('/messages/{id}/story-published', [MessageController::class, 'markStoryPublished']);
+
+        // Membership & Premium Orders
+        Route::get('/membership/plans', [MembershipController::class, 'plans']);
+        Route::get('/membership', [MembershipController::class, 'show']);
+        Route::get('/premium-orders', [PremiumOrderController::class, 'index']);
+        Route::get('/premium-orders/{id}', [PremiumOrderController::class, 'show']);
+        Route::post('/premium-orders', [PremiumOrderController::class, 'store']);
+        Route::get('/premium-orders/{id}/proof', [PremiumOrderController::class, 'proof']);
     });
 });
