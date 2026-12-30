@@ -8,19 +8,23 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('ngls', function (Blueprint $table) {
-            $table->text('design_image_url')->nullable()->after('design_image_path');
-            $table->string('design_image_public_id')->nullable()->after('design_image_url');
-        });
+        $hasImageUrl = Schema::hasColumn('ngls', 'design_image_url');
+        $hasPublicId = Schema::hasColumn('ngls', 'design_image_public_id');
+        if (! $hasImageUrl || ! $hasPublicId) {
+            Schema::table('ngls', function (Blueprint $table) use ($hasImageUrl, $hasPublicId) {
+                if (! $hasImageUrl) {
+                    $table->text('design_image_url')->nullable();
+                }
+                if (! $hasPublicId) {
+                    $table->string('design_image_public_id')->nullable();
+                }
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('ngls', function (Blueprint $table) {
-            $table->dropColumn([
-                'design_image_url',
-                'design_image_public_id',
-            ]);
-        });
+        // Intentionally preserve existing Cloudinary columns.
+        // They may have existed before this migration was recorded.
     }
 };

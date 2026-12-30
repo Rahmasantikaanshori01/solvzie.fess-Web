@@ -1,29 +1,26 @@
 <?php
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+
 return new class extends Migration
 {
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            if (!Schema::hasColumn('users', 'avatar_url')) {
+            if (! Schema::hasColumn('users', 'avatar_url')) {
                 $table->text('avatar_url')->nullable();
             }
-            if (!Schema::hasColumn('users', 'avatar_public_id')) {
+            if (! Schema::hasColumn('users', 'avatar_public_id')) {
                 $table->string('avatar_public_id')->nullable();
             }
         });
     }
+
     public function down(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            if (Schema::hasColumn('users', 'avatar_public_id')) {
-                $table->dropColumn('avatar_public_id');
-            }
-            if (Schema::hasColumn('users', 'avatar_url')) {
-                $table->dropColumn('avatar_url');
-            }
-        });
+        // Intentionally preserve existing Cloudinary columns.
+        // They may have existed before this migration was recorded.
     }
 };
