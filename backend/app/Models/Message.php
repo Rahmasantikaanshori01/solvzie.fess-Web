@@ -19,6 +19,7 @@ class Message extends Model
     protected $fillable = [
         'ngl_id',
         'content',
+        'song_request',
         'sender_hint',
         'is_read',
         'read_at',
@@ -31,6 +32,7 @@ class Message extends Model
     protected function casts(): array
     {
         return [
+            'song_request' => 'array',
             'is_read' => 'boolean',
             'read_at' => 'datetime',
             'is_archived' => 'boolean',

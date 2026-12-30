@@ -34,6 +34,9 @@ class UserNglResource extends JsonResource
             'description' => $this->description,
             'background_type' => $this->background_type ?? 'gradient',
             'gradient_key' => $this->gradient_key ?? 'candySunset',
+            'pattern_template' => ($this->background_type ?? 'gradient') === 'pattern'
+                ? $this->pattern_template
+                : null,
             'design_image_url' => $this->resolveDesignImageUrl($hostBase),
             'bubble_position' => $this->bubble_position ?? 'tengah',
             'message_count' => (int) ($this->messages_count ?? 0),

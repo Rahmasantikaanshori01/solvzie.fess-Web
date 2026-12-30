@@ -27,11 +27,81 @@ class Ngl extends Model
         'slug',
         'background_type',
         'gradient_key',
+        'pattern_template',
         'design_image_path',
         'design_image_url',
         'design_image_public_id',
         'bubble_position',
     ];
+
+    /**
+     * @return list<string>
+     */
+    public static function freePatternTemplates(): array
+    {
+        return array_values(config('membership.templates.free_patterns', [
+            'polkadot',
+            'stripes',
+            'clouds',
+        ]));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function premiumPatternTemplates(): array
+    {
+        return array_values(config('membership.templates.premium_patterns', [
+            'gingham',
+            'stars',
+            'confetti',
+            'pastelRainbow',
+            'gridPaper',
+            'waves',
+        ]));
+    }
+
+    /**
+     * @return list<string>
+     */
+    public static function allPatternTemplates(): array
+    {
+        return array_values(array_merge(
+            self::freePatternTemplates(),
+            self::premiumPatternTemplates(),
+        ));
+    }
+
+    public static function normalizePatternTemplate(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $lower = mb_strtolower($trimmed);
+        foreach (self::allPatternTemplates() as $canonical) {
+            if (mb_strtolower($canonical) === $lower) {
+                return $canonical;
+            }
+        }
+
+        return null;
+    }
+
+    public static function isPremiumPatternTemplate(?string $value): bool
+    {
+        $canonical = self::normalizePatternTemplate($value);
+        if ($canonical === null) {
+            return false;
+        }
+
+        return in_array($canonical, self::premiumPatternTemplates(), true);
+    }
 
     protected function casts(): array
     {

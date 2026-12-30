@@ -7,6 +7,7 @@ use App\Http\Resources\Api\V1\UserNglResource;
 use App\Models\Ngl;
 use App\Models\User;
 use App\Models\UserActivity;
+use App\Services\MembershipService;
 use Cloudinary\Cloudinary;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,6 +28,11 @@ class NglController extends Controller
         'register',
         'angkatan',
     ];
+
+    public function __construct(
+        private readonly MembershipService $membershipService,
+    ) {
+    }
 
     public function index(Request $request): JsonResponse
     {
@@ -112,8 +118,9 @@ class NglController extends Controller
                 'slug' => ['required', 'string', 'regex:/^[a-z0-9._-]{3,24}$/'],
                 'type' => ['sometimes', 'string', Rule::in(['menfess', 'songfess'])],
                 'description' => ['sometimes', 'nullable', 'string', 'max:500'],
-                'background_type' => ['sometimes', 'string', Rule::in(['gradient', 'photo'])],
+                'background_type' => ['sometimes', 'string', Rule::in(['gradient', 'photo', 'pattern'])],
                 'gradient_key' => ['sometimes', 'string', Rule::in(['candySunset', 'purplePop', 'mintySky'])],
+                'pattern_template' => ['sometimes', 'nullable', 'string', 'max:40'],
                 'bubble_position' => ['sometimes', 'string', Rule::in(['atas', 'tengah', 'bawah'])],
                 'design_image' => ['sometimes', 'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             ],
@@ -121,6 +128,7 @@ class NglController extends Controller
                 'title.required' => 'Nama NGL wajib diisi.',
                 'slug.required' => 'Link NGL wajib diisi.',
                 'slug.regex' => 'Format link tidak valid (3-24 karakter).',
+                'background_type.in' => 'Tipe background yang dipilih tidak valid.',
                 'design_image.image' => 'File desain harus berupa gambar.',
                 'design_image.mimes' => 'Format gambar desain harus JPG, PNG, atau WEBP.',
                 'design_image.max' => 'Ukuran gambar maksimal 5 MB.',
@@ -145,11 +153,23 @@ class NglController extends Controller
         }
 
         $backgroundType = (string) ($validated['background_type'] ?? 'gradient');
+        $patternTemplate = null;
+
+        if ($backgroundType === 'pattern') {
+            $resolvedPattern = $this->validateAndAuthorizePatternTemplate(
+                $user,
+                $validated['pattern_template'] ?? null,
+            );
+            if ($resolvedPattern instanceof JsonResponse) {
+                return $resolvedPattern;
+            }
+            $patternTemplate = $resolvedPattern;
+        }
 
         $imageUrl = null;
         $imagePublicId = null;
 
-        if ($request->hasFile('design_image')) {
+        if ($backgroundType !== 'pattern' && $request->hasFile('design_image')) {
             try {
                 $uploaded = $this->uploadDesignImage(
                     $request->file('design_image')
@@ -180,6 +200,7 @@ class NglController extends Controller
                 $validated,
                 $slug,
                 $backgroundType,
+                $patternTemplate,
                 $imageUrl,
                 $imagePublicId
             ): Ngl {
@@ -194,6 +215,7 @@ class NglController extends Controller
                     'slug' => $slug,
                     'background_type' => $backgroundType,
                     'gradient_key' => (string) ($validated['gradient_key'] ?? 'candySunset'),
+                    'pattern_template' => $backgroundType === 'pattern' ? $patternTemplate : null,
                     'design_image_path' => null,
                     'design_image_url' => $imageUrl,
                     'design_image_public_id' => $imagePublicId,
@@ -350,13 +372,15 @@ class NglController extends Controller
         $validator = Validator::make(
             $request->all(),
             [
-                'background_type' => ['required', 'string', Rule::in(['gradient', 'photo'])],
+                'background_type' => ['required', 'string', Rule::in(['gradient', 'photo', 'pattern'])],
                 'gradient_key' => ['sometimes', 'string', Rule::in(['candySunset', 'purplePop', 'mintySky'])],
+                'pattern_template' => ['sometimes', 'nullable', 'string', 'max:40'],
                 'bubble_position' => ['sometimes', 'string', Rule::in(['atas', 'tengah', 'bawah'])],
                 'design_image' => ['sometimes', 'nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             ],
             [
                 'background_type.required' => 'Tipe background wajib diisi.',
+                'background_type.in' => 'Tipe background yang dipilih tidak valid.',
                 'design_image.image' => 'File desain harus berupa gambar.',
                 'design_image.mimes' => 'Format gambar desain harus JPG, PNG, atau WEBP.',
                 'design_image.max' => 'Ukuran gambar maksimal 5 MB.',
@@ -373,6 +397,18 @@ class NglController extends Controller
         $validated = $validator->validated();
         $bgType = (string) $validated['background_type'];
 
+        $patternTemplate = null;
+        if ($bgType === 'pattern') {
+            $resolvedPattern = $this->validateAndAuthorizePatternTemplate(
+                $user,
+                $validated['pattern_template'] ?? null,
+            );
+            if ($resolvedPattern instanceof JsonResponse) {
+                return $resolvedPattern;
+            }
+            $patternTemplate = $resolvedPattern;
+        }
+
         if (isset($validated['gradient_key'])) {
             $ngl->gradient_key = (string) $validated['gradient_key'];
         }
@@ -384,8 +420,9 @@ class NglController extends Controller
         $oldPublicId = $ngl->design_image_public_id;
         $oldLocalPath = $ngl->design_image_path;
 
-        if ($bgType === 'gradient') {
-            $ngl->background_type = 'gradient';
+        if ($bgType === 'gradient' || $bgType === 'pattern') {
+            $ngl->background_type = $bgType;
+            $ngl->pattern_template = $bgType === 'pattern' ? $patternTemplate : null;
             $ngl->design_image_path = null;
             $ngl->design_image_url = null;
             $ngl->design_image_public_id = null;
@@ -408,6 +445,7 @@ class NglController extends Controller
                 Storage::disk('public')->delete($oldLocalPath);
             }
         } else {
+            $ngl->pattern_template = null;
             if ($request->hasFile('design_image')) {
                 try {
                     $uploaded = $this->uploadDesignImage(
@@ -618,6 +656,46 @@ class NglController extends Controller
                 'api_secret' => $apiSecret,
             ],
         ]);
+    }
+
+    private function validateAndAuthorizePatternTemplate(
+        User $user,
+        mixed $rawTemplate,
+    ): string|JsonResponse {
+        $text = is_string($rawTemplate) ? trim($rawTemplate) : '';
+        if ($text === '') {
+            return response()->json([
+                'message' => 'Pilih template terlebih dahulu.',
+                'errors' => [
+                    'pattern_template' => ['Pilih template terlebih dahulu.'],
+                ],
+            ], 422);
+        }
+
+        $canonical = Ngl::normalizePatternTemplate($text);
+        if ($canonical === null) {
+            return response()->json([
+                'message' => 'Template yang dipilih tidak valid.',
+                'errors' => [
+                    'pattern_template' => ['Template yang dipilih tidak valid.'],
+                ],
+            ], 422);
+        }
+
+        if (Ngl::isPremiumPatternTemplate($canonical)) {
+            $status = $this->membershipService->getStatus($user);
+            if (!($status['is_premium'] ?? false)) {
+                return response()->json([
+                    'message' => 'Template eksklusif ini khusus pengguna Premium. Aktifkan membership Premium untuk menggunakannya.',
+                    'error_code' => 'PREMIUM_REQUIRED',
+                    'errors' => [
+                        'pattern_template' => ['Template eksklusif ini khusus pengguna Premium.'],
+                    ],
+                ], 403);
+            }
+        }
+
+        return $canonical;
     }
 
     private function findOwnedNgl(?User $user, string $id): ?Ngl

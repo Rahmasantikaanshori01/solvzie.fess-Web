@@ -27,6 +27,7 @@ class UserMessageResource extends JsonResource
             'ngl_deleted' => $ngl?->deleted_at !== null,
             'text' => $this->content,
             'content' => $this->content,
+            'song_request' => $this->song_request,
             'is_read' => (bool) $this->is_read,
             'read_at' => $this->read_at?->toISOString(),
             'is_archived' => (bool) $this->is_archived,

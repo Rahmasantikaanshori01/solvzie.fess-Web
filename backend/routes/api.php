@@ -14,6 +14,8 @@ use Illuminate\Support\Facades\Route;
 Route::prefix('v1')->group(function () {
     // Public NGL endpoints (consumed by web/ngl-public)
     Route::prefix('public')->group(function () {
+        Route::get('/songs/search', [PublicNglController::class, 'searchSongs'])
+            ->middleware('throttle:public-message');
         Route::get('/ngls/{slug}', [PublicNglController::class, 'show']);
         Route::post('/ngls/{slug}/messages', [PublicNglController::class, 'storeMessage'])
             ->middleware('throttle:public-message');

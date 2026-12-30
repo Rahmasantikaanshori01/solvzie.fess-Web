@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-export type IconName = "arrow" | "lock" | "dice" | "check" | "close" | "spark";
+export type IconName = "arrow" | "lock" | "dice" | "check" | "close" | "spark" | "music";
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (
@@ -36,6 +36,13 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
       {name === "close" && <path d="m6 6 12 12M6 18 18 6" />}
       {name === "spark" && (
         <path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z" />
+      )}
+      {name === "music" && (
+        <>
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </>
       )}
     </svg>
   );

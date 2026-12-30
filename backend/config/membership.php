@@ -37,4 +37,20 @@ return [
         'approved',
         'rejected',
     ],
+
+    'templates' => [
+        'free_patterns' => [
+            'polkadot',
+            'stripes',
+            'clouds',
+        ],
+        'premium_patterns' => [
+            'gingham',
+            'stars',
+            'confetti',
+            'pastelRainbow',
+            'gridPaper',
+            'waves',
+        ],
+    ],
 ];

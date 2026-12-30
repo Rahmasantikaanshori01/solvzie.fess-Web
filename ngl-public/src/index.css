@@ -1362,3 +1362,183 @@ a.outline-button:active {
   color: #b43c65;
   text-align: center;
 }
+.song-request-box {
+  margin-top: 12px;
+  padding: 12px 13px;
+  border-radius: 14px;
+  background: #f5edff;
+  border: 1.5px solid #dfc8f8;
+}
+.song-request-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.song-request-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 700 11px "Space Mono", monospace;
+  color: #5426a1;
+}
+.song-request-toggle {
+  border: 1px solid #c9afea;
+  background: #ffffff;
+  color: #6b38bd;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font: 700 10px "DM Sans", sans-serif;
+}
+.song-request-fields {
+  margin-top: 10px;
+  display: grid;
+  gap: 8px;
+}
+.song-input {
+  width: 100%;
+  border: 1.5px solid #dbc4f6;
+  border-radius: 10px;
+  background: #ffffff;
+  padding: 9px 11px;
+  font: 12px "Space Mono", monospace;
+  color: #273d4a;
+  outline: none;
+}
+.song-input:focus {
+  border-color: #8c66d7;
+}
+.song-manual-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.song-status-text {
+  font: 10px "Space Mono", monospace;
+  color: #6e5a88;
+}
+.song-results-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+  max-height: 170px;
+  overflow-y: auto;
+}
+.song-result-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 10px;
+  border: 1px solid #e5d4fa;
+  background: #ffffff;
+  text-align: left;
+}
+.song-result-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #e9dfff;
+  color: #5426a1;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.song-result-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.song-result-text {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.song-result-text strong {
+  font: 700 12px "DM Sans", sans-serif;
+  color: #273d4a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.song-result-text span {
+  font: 10px "Space Mono", monospace;
+  color: #6e5a88;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.song-selected-pill {
+  margin-top: 9px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: #e9dfff;
+  color: #5426a1;
+  font: 700 11px "DM Sans", sans-serif;
+}
+.song-selected-pill span {
+  min-width: 0;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.song-clear-btn {
+  display: grid;
+  place-items: center;
+  color: #5426a1;
+  padding: 2px;
+}
+.song-preview-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 15px;
+  background: #f5edff;
+  border-top: 1px solid #e7dadd;
+}
+.song-preview-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #733ad2, #345dbd);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.song-preview-meta {
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.song-preview-meta small {
+  font: 700 9px "Space Mono", monospace;
+  color: #5426a1;
+}
+.song-preview-meta strong {
+  font: 700 13px "DM Sans", sans-serif;
+  color: #273d4a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.song-preview-meta span {
+  font: 11px "Space Mono", monospace;
+  color: #6e5a88;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 480px) {
+  .song-manual-grid {
+    grid-template-columns: 1fr;
+  }
+}
